@@ -1,0 +1,2 @@
+C:/Ankush/eco_rider_user/android/app/.cxx/RelWithDebInfo/4w6i2v6q/arm64-v8a/CMakeFiles/edit_cache.dir
+C:/Ankush/eco_rider_user/android/app/.cxx/RelWithDebInfo/4w6i2v6q/arm64-v8a/CMakeFiles/rebuild_cache.dir

@@ -1,0 +1,2 @@
+C:/Ankush/eco_rider_user/android/app/.cxx/Debug/3b6p4e3x/x86_64/CMakeFiles/edit_cache.dir
+C:/Ankush/eco_rider_user/android/app/.cxx/Debug/3b6p4e3x/x86_64/CMakeFiles/rebuild_cache.dir

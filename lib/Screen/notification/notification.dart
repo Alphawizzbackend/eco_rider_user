@@ -1,0 +1,225 @@
+import 'dart:convert';
+
+import 'package:eco_rider_user/Api%20services/api_services/apiConstants.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../Helper/Colors.dart';
+import '../../Helper/responsive.dart';
+import '../../Helper/loadingwidget.dart';
+import '../../Model/notificationModel.dart';
+import '../auth/custumScreen.dart';
+
+class NotificationScr extends StatefulWidget {
+  const NotificationScr({Key? key}) : super(key: key);
+
+  @override
+  State<NotificationScr> createState() => _NotificationScrState();
+}
+
+class _NotificationScrState extends State<NotificationScr> {
+  @override
+  void initState() {
+    // TODO: implement initState
+    super.initState();
+    getNotifivcation();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Scaffold(
+        body: !isLoading
+            ? Stack(
+                children: [
+                  customdecorationFORScr(context, "Notifications"),
+                  Container(
+                    margin: EdgeInsets.only(
+                        top: Responsive.cardTop(context, OverlayCardType.secondary)),
+                    height: Responsive.height(context) - Responsive.cardTop(context, OverlayCardType.secondary),
+                    width: MediaQuery.of(context).size.width,
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(30),
+                          topRight: Radius.circular(30)),
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(left: 10, right: 10),
+                            child: getNotiList.isEmpty
+                                ? Container(
+                                    height: MediaQuery.of(context).size.height /
+                                        1.6,
+                                    width: MediaQuery.of(context).size.width,
+                                    child: Center(
+                                      child: Text(
+                                        'Notification Not Found',
+                                        style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 20),
+                                    child: ListView.builder(
+                                      itemCount: getNotiList.length,
+                                      shrinkWrap: true,
+                                      physics: NeverScrollableScrollPhysics(),
+                                      itemBuilder: (context, index) {
+                                        return Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 8),
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                                borderRadius:
+                                                    BorderRadius.circular(13),
+                                                border: Border.all(
+                                                    color: AppColors.primary,
+                                                    width: 1)),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(12),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  // 1. Booking ID - first
+                                                  if (getNotiList[index].bookingId != null) ...[
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(
+                                                          horizontal: 10, vertical: 4),
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors.primary.withOpacity(0.1),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: Text(
+                                                        'Booking ID: #${getNotiList[index].bookingId}',
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: AppColors.primary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 8),
+                                                  ],
+                                                  // 2. Title
+                                                  Text(
+                                                    getNotiList[index].title ?? "",
+                                                    style: const TextStyle(
+                                                      fontWeight: FontWeight.bold,
+                                                      color: AppColors.blackTemp,
+                                                      fontSize: 14,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  // 3. Message
+                                                  Text(
+                                                    getNotiList[index].message ?? "",
+                                                    style: const TextStyle(
+                                                      color: AppColors.tabtextColor,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  // 4. Date & Time - last
+                                                  if (getNotiList[index].addedNotifyDate != null)
+                                                    Row(
+                                                      children: [
+                                                        const Icon(Icons.access_time,
+                                                            size: 13, color: Colors.grey),
+                                                        const SizedBox(width: 4),
+                                                        Text(
+                                                          _formatDate(getNotiList[index].addedNotifyDate!),
+                                                          style: const TextStyle(
+                                                            fontSize: 11,
+                                                            color: Colors.grey,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                          )
+                        ],
+                      ),
+                    ),
+                  )
+                ],
+              )
+            : Container(
+                height: Responsive.height(context) - Responsive.cardTop(context, OverlayCardType.secondary),
+                width: MediaQuery.of(context).size.width,
+                child: Center(
+                  child: LoadingWidget2(context),
+                ),
+              ),
+      ),
+    );
+  }
+
+  bool isLoading = false;
+  var userId;
+  List<NotifivationList> getNotiList = [];
+  Future<void> getNotifivcation() async {
+    setState(() {
+      isLoading = true;
+    });
+
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    var userId = prefs.getString('userId');
+
+    var headers = {
+      'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
+    };
+    var request = http.MultipartRequest(
+        'POST', Uri.parse('${baseUrl}apiGetNotification'));
+    request.fields.addAll({
+      'user_id': userId.toString(),
+      // 'user_id': "2",
+    });
+    print('notificationkf:_____${request.fields}______');
+    print(request.url);
+    print(request.fields);
+    request.headers.addAll(headers);
+
+    http.StreamedResponse response = await request.send();
+
+    var result = await response.stream.bytesToString();
+    var finalresult = jsonDecode(result);
+
+    if (finalresult['status'] == true) {
+      setState(() {
+        setState(() {
+          getNotiList = NotificationModel.fromJson(finalresult).data ?? [];
+
+          isLoading = false;
+        });
+      });
+    } else {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  String _formatDate(String dateStr) {
+    try {
+      final dt = DateTime.parse(dateStr);
+      return DateFormat('dd MMM yyyy, hh:mm a').format(dt);
+    } catch (_) {
+      return dateStr;
+    }
+  }
+}
