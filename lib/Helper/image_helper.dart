@@ -50,13 +50,13 @@ Future<BitmapDescriptor> bitmapFromNetworkImage(
   }
 }
 
-const String carMarkerAsset = 'assets/images/car_marker.png';
+const String ecoRiderLogoMarkerAsset = 'assets/images/location.png';
 const String carMarkerFallbackAsset = 'assets/images/driving.png';
-const double _mapCarMarkerLogicalSize = 48;
+const double _mapCarMarkerLogicalSize = 36;
 
 int _markerPixelWidth() {
   final dpr = ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
-  return (_mapCarMarkerLogicalSize * dpr).round().clamp(72, 140);
+  return (_mapCarMarkerLogicalSize * dpr).round().clamp(54, 105);
 }
 
 Future<BitmapDescriptor> _bitmapFromAsset(String assetPath) async {
@@ -73,9 +73,9 @@ Future<BitmapDescriptor> _bitmapFromAsset(String assetPath) async {
   return BitmapDescriptor.fromBytes(data.buffer.asUint8List());
 }
 
-Future<BitmapDescriptor> carMapMarkerIcon() async {
+Future<BitmapDescriptor> ecoRiderMapMarkerIcon() async {
   try {
-    return await _bitmapFromAsset(carMarkerAsset);
+    return await _bitmapFromAsset(ecoRiderLogoMarkerAsset);
   } catch (_) {
     try {
       return await _bitmapFromAsset(carMarkerFallbackAsset);
@@ -84,6 +84,8 @@ Future<BitmapDescriptor> carMapMarkerIcon() async {
     }
   }
 }
+
+Future<BitmapDescriptor> carMapMarkerIcon() => ecoRiderMapMarkerIcon();
 
 Future<BitmapDescriptor> _defaultDriverMarker() async {
   return carMapMarkerIcon();
