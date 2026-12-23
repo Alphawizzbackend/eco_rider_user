@@ -90,7 +90,7 @@ class _SignUpScrState extends State<SignUpScr> {
               child: Column(
                   children: [
                     const SizedBox(height: 13),
-                    const Row(
+                    Row(
                       children: [
                         Text(
                           'Sign Up',
@@ -654,7 +654,7 @@ class _SignUpScrState extends State<SignUpScr> {
                       onTap: () {
                         Navigator.pop(context);
                       },
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(

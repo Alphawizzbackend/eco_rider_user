@@ -239,7 +239,7 @@ class _bookingScrState extends State<bookingScr> {
                             height: 20,
                           ),
 
-                          const Row(
+                          Row(
                             children: [
                               Text(
                                 'Select Vehicle Category',

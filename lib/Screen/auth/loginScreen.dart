@@ -41,7 +41,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(
                       height: 13,
                     ),
-                    const Row(
+                    Row(
                       children: [
                         Text(
                           'Login',
@@ -122,7 +122,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         );
                       },
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(

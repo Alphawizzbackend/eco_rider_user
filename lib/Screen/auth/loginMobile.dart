@@ -37,7 +37,7 @@ class _LoginMobileState extends State<LoginMobile> {
                     const SizedBox(
                       height: 13,
                     ),
-                    const Row(
+                    Row(
                       children: [
                         Text(
                           'Create New Account',
@@ -118,7 +118,7 @@ class _LoginMobileState extends State<LoginMobile> {
                           ),
                         );
                       },
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
