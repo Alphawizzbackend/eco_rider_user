@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/WalletModel.dart';
@@ -18,7 +19,8 @@ class WalletTransactionScreen extends StatefulWidget {
       _WalletTransactionScreenState();
 }
 
-class _WalletTransactionScreenState extends State<WalletTransactionScreen> {
+class _WalletTransactionScreenState extends State<WalletTransactionScreen>
+    with SafeSetState {
   bool isLoading = false;
   String? walletBalance;
   List<WalletTransaction> transactionList = [];
@@ -126,7 +128,8 @@ class _WalletTransactionScreenState extends State<WalletTransactionScreen> {
                                 ),
                               ),
                               const SizedBox(width: 16),
-                              Column(
+                              Expanded(
+                                  child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
@@ -148,7 +151,7 @@ class _WalletTransactionScreenState extends State<WalletTransactionScreen> {
                                     ),
                                   ),
                                 ],
-                              ),
+                              )),
                             ],
                           ),
                         ),

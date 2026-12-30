@@ -50,9 +50,10 @@ const String bankDetail =
 //Api class instance
 
 // for demo panels
-const String baseUrl =
-    'https://developmentalphawizz.com/eco_rider/api/Authentication/';
-const String baseUrl2 =
-    'https://developmentalphawizz.com/eco_rider/api/payment/';
-const String baseUrl1 = 'https://developmentalphawizz.com/eco_rider/api/';
-const String imageUrl = 'https://developmentalphawizz.com/eco_rider/';
+// Another server can be used with --dart-define=SERVER_ROOT=<url>/ at build time.
+const String serverRoot = String.fromEnvironment('SERVER_ROOT',
+    defaultValue: 'https://developmentalphawizz.com/eco_rider/');
+const String baseUrl = '${serverRoot}api/Authentication/';
+const String baseUrl2 = '${serverRoot}api/payment/';
+const String baseUrl1 = '${serverRoot}api/';
+const String imageUrl = serverRoot;

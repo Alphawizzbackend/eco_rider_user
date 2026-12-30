@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'Colors.dart';
 
 void customSnackbar(BuildContext context, String msg) {
+  if (!context.mounted) return;
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -21,11 +22,11 @@ void customSnackbar(BuildContext context, String msg) {
             const Icon(Icons.info,
                 color: AppColors.whiteTemp),
             const SizedBox(width: 8.0),
-            SizedBox(
-              width: MediaQuery.of(context).size.width / 1.5,
+            Expanded(
               child: Text(
                 msg,
                 maxLines: 4,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                     color: AppColors.whiteTemp),
               ),

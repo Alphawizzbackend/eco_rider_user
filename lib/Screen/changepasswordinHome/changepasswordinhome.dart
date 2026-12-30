@@ -6,10 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/auth_session.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Widget/custom_app_button.dart';
 import '../auth/custumScreen.dart';
+import '../auth/forgetPassword.dart';
 
 class ChangePasswordinHome extends StatefulWidget {
   const ChangePasswordinHome({Key? key}) : super(key: key);
@@ -18,7 +21,8 @@ class ChangePasswordinHome extends StatefulWidget {
   State<ChangePasswordinHome> createState() => _ChangePasswordinHomeState();
 }
 
-class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
+class _ChangePasswordinHomeState extends State<ChangePasswordinHome>
+    with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -68,9 +72,10 @@ class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
                         SizedBox(height: 20,),
 
                         TextFormField(
-                          maxLength: 10,
+                          maxLength: 72,
                           controller: oldPasswordcontroller,
-                          keyboardType: TextInputType.number,
+                          keyboardType: TextInputType.visiblePassword,
+                          obscureText: true,
                           decoration: InputDecoration(
                             counterText: "",
                             prefixIcon: const Icon(
@@ -110,9 +115,10 @@ class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
 
 
                         TextFormField(
-                          maxLength: 10,
+                          maxLength: 72,
                           controller: newPasswordController,
-                          keyboardType: TextInputType.number,
+                          keyboardType: TextInputType.visiblePassword,
+                          obscureText: true,
                           decoration: InputDecoration(
                             counterText: "",
                             prefixIcon: const Icon(
@@ -141,18 +147,15 @@ class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
                           ),
 
                           validator: (value) {
-                            if (value!.isEmpty) {
-                              return 'Please Enter New Password';
-                            }
-
-                            return null; // Return null if the input is valid
+                            return passwordError(value);
                           },
                         ),
                         SizedBox(height: 10,),
                         TextFormField(
-                          maxLength: 10,
+                          maxLength: 72,
                           controller: confirmpasswordcontroller,
-                          keyboardType: TextInputType.number,
+                          keyboardType: TextInputType.visiblePassword,
+                          obscureText: true,
                           decoration: InputDecoration(
                             counterText: "",
                             prefixIcon: const Icon(
@@ -184,7 +187,7 @@ class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
                             if (value!.isEmpty) {
                               return 'Please Enter Confirm Password';
                             }else if (value.toString()!=newPasswordController.text.toString()) {
-                              return 'Confirm Password Not Match';
+                              return 'Confirm Password Does Not Match';
                             }
                             return null; // Return null if the input is valid
                           },
@@ -198,6 +201,7 @@ class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
                           onTap: () {
 
 
+                            if (isLoading) return;
                             if(_formKey.currentState!.validate()){
 
                               getChangePasswordinHome();
@@ -213,7 +217,17 @@ class _ChangePasswordinHomeState extends State<ChangePasswordinHome> {
                           CustomButton(textt: "Submit",):
 
                           LoadingWidget(context),
-                        )
+                        ),
+                        const SizedBox(height: 15),
+                        TextButton(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (context) => const forgotPassword()),
+                          ),
+                          child: const Text(
+                              'Forgot or never set a password?'),
+                        ),
 
                       ],
                     ),
@@ -262,7 +276,12 @@ confirmpasswordcontroller.clear();
       }
 
 
-    },);
+    },).catchError((e) {
+      Fluttertoast.showToast(msg: e.toString());
+      setState(() {
+        isLoading = false;
+      });
+    });
   }
 
   TextEditingController oldPasswordcontroller =TextEditingController();

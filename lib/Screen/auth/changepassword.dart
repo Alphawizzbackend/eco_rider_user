@@ -1,9 +1,11 @@
 
 import 'package:flutter/material.dart';
-import 'package:flutter/src/widgets/framework.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/auth_session.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
@@ -17,14 +19,15 @@ import 'loginScreen.dart';
 
 class ChangePassword extends StatefulWidget {
 
-  String ?Mobile;
-  ChangePassword({super.key,this.Mobile});
+  /// One-time token from the server, given for a correct OTP.
+  final String resetToken;
+  const ChangePassword({super.key, required this.resetToken});
 
   @override
   State<ChangePassword> createState() => _ChangePasswordState();
 }
 
-class _ChangePasswordState extends State<ChangePassword> {
+class _ChangePasswordState extends State<ChangePassword> with SafeSetState {
 
 
   @override
@@ -58,9 +61,10 @@ class _ChangePasswordState extends State<ChangePassword> {
 SizedBox(height: 20,),
 
                       TextFormField(
-                        maxLength: 10,
+                        maxLength: 72,
+                        obscureText: true,
                         controller: passwordC,
-                        keyboardType: TextInputType.number,
+                        keyboardType: TextInputType.visiblePassword,
                         decoration: InputDecoration(
                           counterText: "",
                           prefixIcon: const Icon(
@@ -89,18 +93,15 @@ SizedBox(height: 20,),
                         ),
 
                         validator: (value) {
-                          if (value!.isEmpty) {
-                            return 'Please Enter Password';
-                          }
-
-                          return null; // Return null if the input is valid
+                          return passwordError(value);
                         },
                       ),
                       SizedBox(height: 10,),
                       TextFormField(
-                        maxLength: 10,
+                        maxLength: 72,
+                        obscureText: true,
                         controller: passwordConfirmC,
-                        keyboardType: TextInputType.number,
+                        keyboardType: TextInputType.visiblePassword,
                         decoration: InputDecoration(
                           counterText: "",
                           prefixIcon: const Icon(
@@ -146,6 +147,7 @@ SizedBox(height: 20,),
                           onTap: () {
 
 
+                            if (isLoading) return;
                             if(_formKey.currentState!.validate()){
 
                               changepassword();
@@ -171,63 +173,44 @@ LoadingWidget(context),
       );
   }
 
-  @override
-  void initState() {
-    // TODO: implement initState
-    super.initState();
-
-
-    // otpp=widget.otp.toString();
-    ;
-  }
-
-
   final passwordC = TextEditingController();
   final passwordConfirmC = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool isLoading = false;
-  var otpp;
-  var textotp;
-  void changepassword(){
+
+  void changepassword() {
     setState(() {
-
-      isLoading=true;
+      isLoading = true;
     });
-    var param ={
-
-      'user_phone': widget.Mobile.toString(),
-      'password': passwordC.text.toString(),
-
-    };
-    apiBaseHelper.postAPICall(createpasswordurl, param).then((getData){
-
-      String msg =getData['message'];
-      bool error=getData['status'];
-
-      if(error==true){
-
-        customSnackbar(context,msg.toString());
-        setState(() {
-          isLoading=false;
-        });
-
-        Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (context) => LoginPage()),
-                (Route<dynamic> route) => false);
-      }else
-      {
-
-
-        setState(() {
-          isLoading=false;
-        });
+    apiBaseHelper.postAPICall(createpasswordurl, {
+      'reset_token': widget.resetToken,
+      'password': passwordC.text,
+      'confirm_password': passwordConfirmC.text,
+    }).then((getData) async {
+      if (getData['status'] == true) {
+        // Every login of this account has ended, also the one on this phone.
+        await AuthSession.clear();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('userId');
       }
-
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+      });
+      final message = getData['message'].toString();
+      if (getData['status'] == true) {
+        Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (context) => LoginPage(notice: message)),
+            (Route<dynamic> route) => false);
+      } else {
+        customSnackbar(context, message);
+      }
+    }).catchError((e) {
+      if (!mounted) return;
+      customSnackbar(context, e.toString());
+      setState(() {
+        isLoading = false;
+      });
     });
-
-
   }
-
-
-
 }

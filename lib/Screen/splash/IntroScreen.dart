@@ -67,7 +67,9 @@ class _IntroScreenState extends State<IntroScreen> {
   }
 
   Widget _buildPage(BuildContext context, Map<String, String> step, bool isLastPage) {
-    return Column(
+    return Center(
+        child: SingleChildScrollView(
+            child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Image.asset(
@@ -81,6 +83,7 @@ class _IntroScreenState extends State<IntroScreen> {
         const SizedBox(height: 10),
         Text(
           step["title"]!,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -113,7 +116,7 @@ class _IntroScreenState extends State<IntroScreen> {
             ),
           ),
       ],
-    );
+    )));
   }
 
   Widget _buildDots() {

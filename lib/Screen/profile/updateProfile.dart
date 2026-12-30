@@ -13,6 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
+import '../../Helper/image_helper.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/cityModel.dart';
 import '../../Widget/custom_app_button.dart';
@@ -24,7 +26,7 @@ class UpdateProfile extends StatefulWidget {
   State<UpdateProfile> createState() => _UpdateProfileState();
 }
 
-class _UpdateProfileState extends State<UpdateProfile> {
+class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
   final _formKey = GlobalKey<FormState>();
 
   @override
@@ -80,10 +82,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                       : CircleAvatar(
                           backgroundColor: AppColors.primary,
                           radius: 75,
-                          child: CircleAvatar(
-                            backgroundImage: NetworkImage(imagepath.toString()),
-                            radius: 70,
-                          ),
+                          child: buildAvatar(imagepath?.toString(), radius: 70),
                         ),
                   Positioned(
                     bottom: 0,
@@ -260,9 +259,8 @@ class _UpdateProfileState extends State<UpdateProfile> {
                   height: 50,
                   width: MediaQuery.of(context).size.width,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(
-                        MediaQuery.of(context).size.width / 2),
-                    border: Border.all(width: 1, color: AppColors.blackTemp),
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(width: 1, color: AppColors.tabtextColor),
                   ),
                   child: Row(
                     children: [
@@ -522,8 +520,10 @@ class _UpdateProfileState extends State<UpdateProfile> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    InkWell(
+                    Expanded(
+                        child: InkWell(
                       onTap: () {
+                        if (isLoading) return;
                         if (_formKey.currentState!.validate()) {
                           if (_selectvehiclecat == null) {
                             Fluttertoast.showToast(msg: "Please select gender");
@@ -550,7 +550,7 @@ class _UpdateProfileState extends State<UpdateProfile> {
                       child: !isLoading
                           ? CustomButton(textt: "Update Profile")
                           : LoadingWidget(context),
-                    ),
+                    )),
                   ],
                 ),
               ),
@@ -563,7 +563,6 @@ class _UpdateProfileState extends State<UpdateProfile> {
   }
 
   bool isLoading = false;
-  var getdataa;
   var imagepath, licenseFront, licesneBack;
   String? _selectvehiclecat;
   List<String> selectvehicle_List = ['Male', 'Female', 'Others'];
@@ -582,15 +581,19 @@ class _UpdateProfileState extends State<UpdateProfile> {
   Future<void> getCity() async {
     var request =
         http.MultipartRequest('POST', Uri.parse('${baseUrl}apigetCity'));
-    http.StreamedResponse response = await request.send();
-    if (response.statusCode == 200) {
-      var result = await response.stream.bytesToString();
-      var finalResult = jsonDecode(result);
-      if (finalResult['status'] == true) {
-        setState(() {
-          cityModel = CityModel.fromJson(finalResult);
-        });
+    try {
+      http.StreamedResponse response = await request.send();
+      if (response.statusCode == 200) {
+        var result = await response.stream.bytesToString();
+        var finalResult = jsonDecode(result);
+        if (finalResult['status'] == true) {
+          setState(() {
+            cityModel = CityModel.fromJson(finalResult);
+          });
+        }
       }
+    } catch (_) {
+      Fluttertoast.showToast(msg: 'Unable to load cities');
     }
   }
 
@@ -620,39 +623,6 @@ class _UpdateProfileState extends State<UpdateProfile> {
     }
   }
 
-  Future<void> getprivecy() async {
-    setState(() {
-      isLoading = true;
-    });
-
-    var headers = {
-      'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
-    };
-    var request =
-        http.MultipartRequest('POST', Uri.parse('${baseUrl}apiprivacy_policy'));
-    request.headers.addAll(headers);
-
-    http.StreamedResponse response = await request.send();
-
-    if (response.statusCode == 200) {
-      var result = await response.stream.bytesToString();
-      var finalresult = jsonDecode(result);
-
-      if (finalresult['status'] == true) {
-        setState(() {
-          getdataa = finalresult['data'][0]['description'];
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          isLoading = false;
-        });
-      }
-    } else {
-      print(response.reasonPhrase);
-    }
-  }
-
   Future<void> getuserdata() async {
     setState(() {
       isLoading = true;
@@ -665,9 +635,17 @@ class _UpdateProfileState extends State<UpdateProfile> {
       'user_id': userId.toString(),
     };
 
-    print("get data $param");
 
-    final getDta = await apiBaseHelper.postAPICall(getprofileurl, param);
+    final dynamic getDta;
+    try {
+      getDta = await apiBaseHelper.postAPICall(getprofileurl, param);
+    } catch (e) {
+      setState(() {
+        isLoading = false;
+      });
+      Fluttertoast.showToast(msg: e.toString());
+      return;
+    }
     bool error = getDta['status'];
 
     if (error == true) {
@@ -711,7 +689,9 @@ class _UpdateProfileState extends State<UpdateProfile> {
         emailC.text = getDta['data']['email'] ?? "";
         registrationCtr.text = getDta['data']['rc_number'] ?? "";
         mobilecontroller.text = getDta['data']['mobile'] ?? "";
-        imagepath = getDta['data']['image_path'] ?? "";
+        imagepath = getDta['data']['user_image'] ??
+            getDta['data']['image_path'] ??
+            "";
         licenseFront = getDta['data']['license_front_image'] ?? "";
         licesneBack = getDta['data']['license_back_image'] ?? "";
         selectCityId = validCityId;
@@ -737,15 +717,12 @@ class _UpdateProfileState extends State<UpdateProfile> {
       setState(() {
         if (type == 'profile') {
           userImg = File(pickedFile.path);
-          print('============${userImg!.path}');
         }
         if (type == 'license_front') {
           licenseFrontImg = File(pickedFile.path);
-          print('============${licenseFrontImg!.path}');
         }
         if (type == 'license_back') {
           licenseBackImg = File(pickedFile.path);
-          print('============${licenseBackImg!.path}');
         }
       });
     }
@@ -1048,79 +1025,74 @@ class _UpdateProfileState extends State<UpdateProfile> {
   }
 
   Future<void> updateProfile() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    var userId = prefs.getString('userId');
-
     setState(() {
       isLoading = true;
     });
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    var userId = prefs.getString('userId');
 
-    var headers = {
-      'Cookie': 'ci_session=954d3e2ef52b8cdb356371983e0cc1c32abf1538'
-    };
-    var request = http.MultipartRequest(
-        'POST', Uri.parse('${baseUrl}update_userprofile'));
-    request.fields.addAll({
-      'user_id': userId.toString(),
-      'user_fullname': ownernameController.text.toString(),
-      'user_email': emailC.text.toString(),
-      'gender': _selectvehiclecat.toString().toLowerCase(),
-      'rc_number': registrationCtr.text,
-      'city_id': selectCityId.toString(),
-      'dob': _selectedDob != null
-          ? '${_selectedDob!.year}-${_selectedDob!.month.toString().padLeft(2, '0')}-${_selectedDob!.day.toString().padLeft(2, '0')}'
-          : '',
-    });
+    try {
+      var request = http.MultipartRequest(
+          'POST', Uri.parse('${baseUrl}update_userprofile'));
+      request.fields.addAll({
+        'user_id': userId.toString(),
+        'user_fullname': ownernameController.text.toString(),
+        'user_email': emailC.text.toString(),
+        'gender': _selectvehiclecat.toString().toLowerCase(),
+        'rc_number': registrationCtr.text,
+        'city_id': selectCityId.toString(),
+        'dob': _selectedDob != null
+            ? '${_selectedDob!.year}-${_selectedDob!.month.toString().padLeft(2, '0')}-${_selectedDob!.day.toString().padLeft(2, '0')}'
+            : '',
+      });
 
-    print('upadhfddddddddd:_____${request.fields}______');
 
-    if (userImg != null) {
-      request.files
-          .add(await http.MultipartFile.fromPath('user_image', userImg!.path));
-      print(request.files);
-      print('userimage:_____${request.files}______');
-    }
-    if (licenseFrontImg != null) {
-      request.files.add(await http.MultipartFile.fromPath(
-          'license_front_image', licenseFrontImg!.path));
-      print('PrintData:_____${request.fields}______');
-    }
-    if (licenseBackImg != null) {
-      request.files.add(await http.MultipartFile.fromPath(
-          'license_back_image', licenseBackImg!.path));
-      print(request.files);
-    }
+      if (userImg != null) {
+        request.files
+            .add(await http.MultipartFile.fromPath('user_image', userImg!.path));
+      }
+      if (licenseFrontImg != null) {
+        request.files.add(await http.MultipartFile.fromPath(
+            'license_front_image', licenseFrontImg!.path));
+      }
+      if (licenseBackImg != null) {
+        request.files.add(await http.MultipartFile.fromPath(
+            'license_back_image', licenseBackImg!.path));
+      }
 
-    request.headers.addAll(headers);
+      http.StreamedResponse response = await request.send();
 
-    http.StreamedResponse response = await request.send();
+      if (response.statusCode == 200) {
+        var result = await response.stream.bytesToString();
+        var finalresult = jsonDecode(result);
 
-    if (response.statusCode == 200) {
-      print("rdsdsd ${response.statusCode} ");
-      var result = await response.stream.bytesToString();
-      var finalresult = jsonDecode(result);
-      print("fjajak ${finalresult}");
-
-      if (finalresult['status'] == true) {
-        setState(() {
-          isLoading = false;
-        });
-        Fluttertoast.showToast(msg: finalresult['message'].toString());
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => HomeScr()),
-        );
+        if (finalresult['status'] == true) {
+          setState(() {
+            isLoading = false;
+          });
+          Fluttertoast.showToast(msg: finalresult['message'].toString());
+          if (!mounted) return;
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => HomeScr()),
+            (route) => false,
+          );
+        } else {
+          setState(() {
+            isLoading = false;
+          });
+          Fluttertoast.showToast(msg: finalresult['message'].toString());
+        }
       } else {
         setState(() {
           isLoading = false;
         });
-        Fluttertoast.showToast(msg: finalresult['message'].toString());
+        Fluttertoast.showToast(msg: "Something went wrong");
       }
-    } else {
+    } catch (_) {
       setState(() {
         isLoading = false;
       });
-      print(response.reasonPhrase);
       Fluttertoast.showToast(msg: "Something went wrong");
     }
   }

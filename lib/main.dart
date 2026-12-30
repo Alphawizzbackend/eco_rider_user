@@ -4,12 +4,26 @@ import 'package:eco_rider_user/Screen/splash/splashScreen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' show runWithClient;
+import 'package:http/io_client.dart';
 
+import 'Helper/auth_session.dart';
 import 'Helper/firebasenotification.dart';
+import 'Screen/auth/loginScreen.dart';
 
 NotificationClass notificationClass = NotificationClass();
-Future<void> main() async {
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+// Every http call of the app gets the login token through AuthClient.
+void main() => runWithClient(_startApp, () => AuthClient(IOClient()));
+
+Future<void> _startApp() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AuthSession.onEnded = (message) =>
+      navigatorKey.currentState?.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => LoginPage(notice: message)),
+          (route) => false);
+  await AuthSession.load();
   await Firebase.initializeApp();
   notificationClass.initNotification();
   SystemChrome.setPreferredOrientations([
@@ -23,6 +37,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: AppConstants.Appname,
       builder: (context, child) {

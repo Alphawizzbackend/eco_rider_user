@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/image_helper.dart';
 import '../../Helper/responsive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +12,7 @@ import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/getDriverModel.dart';
 import '../auth/custumScreen.dart';
+import '../../Widget/widgets.dart';
 
 class DriverDetailsScr extends StatefulWidget {
   const DriverDetailsScr({Key? key}) : super(key: key);
@@ -18,7 +21,7 @@ class DriverDetailsScr extends StatefulWidget {
   State<DriverDetailsScr> createState() => _DriverDetailsScrState();
 }
 
-class _DriverDetailsScrState extends State<DriverDetailsScr> {
+class _DriverDetailsScrState extends State<DriverDetailsScr> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -444,21 +447,14 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
                                                 children: [
                                                   Row(
                                                     children: [
-                                                      Container(
+                                                      buildNetworkImage(
+                                                        DriverList[index]
+                                                            .driverImge,
                                                         height: 90,
                                                         width: 80,
-                                                        decoration: BoxDecoration(
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        10),
-                                                            image: DecorationImage(
-                                                                image: NetworkImage(
-                                                                    resolveImageUrl(
-                                                                        DriverList[index]
-                                                                            .driverImge)),
-                                                                fit: BoxFit
-                                                                    .cover)),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(10),
                                                       ),
                                                       Spacer(),
                                                       Column(
@@ -526,15 +522,16 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
                                                                 FontWeight
                                                                     .w500),
                                                       ),
-                                                      Spacer(),
-                                                      Text(
+                                                      Expanded(
+                                                      child: Text(
                                                         '${DriverList[index].bookingId.toString()}',
+                                                        textAlign: TextAlign.end,
                                                         style: TextStyle(
                                                             fontSize: 15,
                                                             fontWeight:
                                                                 FontWeight
                                                                     .w500),
-                                                      ),
+                                                      )),
                                                     ],
                                                   ),
                                                   SizedBox(
@@ -551,17 +548,19 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
                                                                 FontWeight
                                                                     .w500),
                                                       ),
-                                                      Spacer(),
-                                                      Text(
+                                                      Expanded(
+                                                      child: Text(
                                                         '${DriverList[index].userName}',
+                                                        textAlign: TextAlign.end,
                                                         style: TextStyle(
                                                             fontSize: 15,
                                                             fontWeight:
                                                                 FontWeight
                                                                     .w500),
-                                                      ),
+                                                      )),
                                                     ],
                                                   ),
+                                                  DocumentsPendingLabel(DriverList[index].isVerified),
                                                   SizedBox(
                                                     height: 5,
                                                   ),
@@ -599,15 +598,16 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
                                                                 FontWeight
                                                                     .w500),
                                                       ),
-                                                      Spacer(),
-                                                      Text(
+                                                      Expanded(
+                                                      child: Text(
                                                         '${DriverList[index].gender}',
+                                                        textAlign: TextAlign.end,
                                                         style: TextStyle(
                                                             fontSize: 15,
                                                             fontWeight:
                                                                 FontWeight
                                                                     .w500),
-                                                      ),
+                                                      )),
                                                     ],
                                                   ),
                                                   // SizedBox(height: 5,),
@@ -635,15 +635,16 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
                                                                 FontWeight
                                                                     .w500),
                                                       ),
-                                                      Spacer(),
-                                                      Text(
+                                                      Expanded(
+                                                      child: Text(
                                                         '${DriverList[index].bookingotp}',
+                                                        textAlign: TextAlign.end,
                                                         style: TextStyle(
                                                             fontSize: 15,
                                                             fontWeight:
                                                                 FontWeight
                                                                     .w500),
-                                                      ),
+                                                      )),
                                                     ],
                                                   ),
                                                   SizedBox(
@@ -660,15 +661,16 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
                                                                 FontWeight
                                                                     .w500),
                                                       ),
-                                                      Spacer(),
-                                                      Text(
+                                                      Expanded(
+                                                      child: Text(
                                                         '${DriverList[index].amount}',
+                                                        textAlign: TextAlign.end,
                                                         style: TextStyle(
                                                             fontSize: 15,
                                                             fontWeight:
                                                                 FontWeight
                                                                     .w500),
-                                                      ),
+                                                      )),
                                                     ],
                                                   ),
 
@@ -751,16 +753,16 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
           });
         }
       },
-    );
+    ).catchError((_) {
+      customSnackbar(context, 'Unable to load the drivers');
+      setState(() {
+        isLoading = false;
+      });
+    });
   }
 
   _launchPhoneApp(var num) async {
-    final url = 'tel:$num';
-    if (await launch(url)) {
-      await launch(url);
-    } else {
-      throw 'Could not launch $url';
-    }
+    await _open('tel:$num', 'Could not open the dialer');
   }
 
   _launchEmailApp(var mailId) async {
@@ -769,13 +771,14 @@ class _DriverDetailsScrState extends State<DriverDetailsScr> {
       path: mailId,
     );
 
-    final String url = uri.toString();
+    await _open(uri.toString(), 'Could not open the email app');
+  }
 
-    if (await launch(url)) {
-      await launch(url);
-    } else {
-      throw 'Could not launch $url';
-    }
+  Future<void> _open(String url, String errorText) async {
+    try {
+      if (await launch(url)) return;
+    } catch (_) {}
+    customSnackbar(context, errorText);
   }
 
 // final _formKey = GlobalKey<FormState>();

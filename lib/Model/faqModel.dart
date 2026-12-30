@@ -28,19 +28,23 @@ class Faqllist {
   String title;
   String pgSlug;
   String description;
+  String audience;
 
   Faqllist({
     required this.id,
     required this.title,
     required this.pgSlug,
     required this.description,
+    this.audience = '',
   });
 
   factory Faqllist.fromJson(Map<String, dynamic> json) => Faqllist(
-    id: json["id"],
-    title: json["title"],
-    pgSlug: json["pg_slug"],
-    description: json["description"],
+    // Some rows have no slug; the API then sends null.
+    id: json["id"]?.toString() ?? '',
+    title: json["title"]?.toString() ?? '',
+    pgSlug: json["pg_slug"]?.toString() ?? '',
+    description: json["description"]?.toString() ?? '',
+    audience: json["audience"]?.toString() ?? '',
   );
 
   Map<String, dynamic> toJson() => {

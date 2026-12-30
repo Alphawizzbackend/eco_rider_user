@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/auth_session.dart';
+import '../../Helper/extension.dart';
+import '../../Helper/image_helper.dart';
 import '../../Helper/responsive.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/loadingwidget.dart';
@@ -27,7 +30,7 @@ class UserProfile extends StatefulWidget {
   State<UserProfile> createState() => _UserProfileState();
 }
 
-class _UserProfileState extends State<UserProfile> {
+class _UserProfileState extends State<UserProfile> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -144,7 +147,7 @@ class _UserProfileState extends State<UserProfile> {
                                     builder: (context) => TermsConditionScrr(),
                                   ));
                             },
-                            child: tabProfile(context, 'Term & Conditions')),
+                            child: tabProfile(context, 'Terms & Conditions')),
                         InkWell(
                             onTap: () {
                               Navigator.push(
@@ -175,7 +178,7 @@ class _UserProfileState extends State<UserProfile> {
                                     return AlertDialog(
                                       title: const Text("Confirm Logout"),
                                       content:
-                                          const Text("Are you sure to Logout?"),
+                                          const Text("Are you sure you want to logout?"),
                                       actions: <Widget>[
                                         ElevatedButton(
                                           style: ElevatedButton.styleFrom(
@@ -183,17 +186,15 @@ class _UserProfileState extends State<UserProfile> {
                                                   AppColors.primary),
                                           child: const Text("YES"),
                                           onPressed: () async {
-                                            setState(() {
-                                              sessionremove();
-                                            });
-                                            Navigator.pop(context);
-                                            // SystemNavigator.pop();
-                                            Navigator.pushReplacement(
+                                            await sessionremove();
+                                            if (!context.mounted) return;
+                                            Navigator.pushAndRemoveUntil(
                                                 context,
                                                 MaterialPageRoute(
                                                   builder: (context) =>
                                                       const LoginPage(),
-                                                ));
+                                                ),
+                                                (route) => false);
                                           },
                                         ),
                                         ElevatedButton(
@@ -231,11 +232,7 @@ class _UserProfileState extends State<UserProfile> {
                         child: CircleAvatar(
                           radius: 48,
                           backgroundColor: Colors.transparent,
-                          child: CircleAvatar(
-                            radius: 45,
-                            backgroundColor: Colors.grey,
-                            backgroundImage: NetworkImage("$imagepath"),
-                          ),
+                          child: buildAvatar(imagepath, radius: 45),
                         ),
                       ),
                     ),
@@ -311,9 +308,11 @@ class _UserProfileState extends State<UserProfile> {
         String msg = getDta['message'];
         if (error == true) {
           setState(() {
-            name = getDta['data']['username'].toString();
-            email = getDta['data']['email'].toString();
-            imagepath = getDta['data']['image_path'].toString();
+            name = getDta['data']['username']?.toString();
+            email = getDta['data']['email']?.toString();
+            imagepath = (getDta['data']['user_image'] ??
+                    getDta['data']['image_path'])
+                ?.toString();
             walletAmount = getDta['data']['wallet_amount'].toString();
             id = getDta['data']['city_id'].toString();
 
@@ -327,12 +326,17 @@ class _UserProfileState extends State<UserProfile> {
           });
         }
       },
-    );
+    ).catchError((_) {
+      setState(() {
+        isloading = false;
+      });
+    });
   }
 
   Future<void> sessionremove() async {
+    await AuthSession.logout();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
-    prefs.remove("userId");
+    await prefs.remove("userId");
   }
 }

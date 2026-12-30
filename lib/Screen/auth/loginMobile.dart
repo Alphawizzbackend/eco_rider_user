@@ -2,11 +2,13 @@ import 'package:eco_rider_user/Screen/auth/verifyOtp.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
@@ -21,7 +23,7 @@ class LoginMobile extends StatefulWidget {
   State<LoginMobile> createState() => _LoginMobileState();
 }
 
-class _LoginMobileState extends State<LoginMobile> {
+class _LoginMobileState extends State<LoginMobile> with SafeSetState {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -55,6 +57,7 @@ class _LoginMobileState extends State<LoginMobile> {
                       maxLength: 10,
                       controller: mobilecontroller,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(
                         counterText: "",
                         prefixIcon: const Icon(
@@ -96,6 +99,7 @@ class _LoginMobileState extends State<LoginMobile> {
                     ),
                     InkWell(
                       onTap: () {
+                        if (isLoading) return;
                         if (_formKey.currentState!.validate()) {
                           loginmobileApi();
                         }
@@ -122,7 +126,7 @@ class _LoginMobileState extends State<LoginMobile> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            "Don't have an account? ",
+                            "Already have an account? ",
                             style: TextStyle(
                                 fontSize: 15, fontWeight: FontWeight.bold),
                           ),
@@ -150,10 +154,11 @@ class _LoginMobileState extends State<LoginMobile> {
 
   var fcmToken;
   getFCM() async {
-    final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
     try {
-      fcmToken = await _firebaseMessaging.getToken() ?? "";
-    } on FirebaseException {}
+      fcmToken = await FirebaseMessaging.instance.getToken() ?? "";
+    } catch (_) {
+      // Login works without notifications.
+    }
   }
 
   @override
@@ -175,10 +180,8 @@ class _LoginMobileState extends State<LoginMobile> {
     apiBaseHelper.postAPICall(mobileCheck, param).then((getData) async {
       bool error = getData['status'];
       String msg = getData['message'].toString();
-      print("mobile");
+      if (!mounted) return;
       if (error == true) {
-        var otp = getData['otp'].toString();
-        print('signup:_____${otp}______');
         customSnackbar(context, msg.toString());
         Navigator.push(
           context,
@@ -186,7 +189,6 @@ class _LoginMobileState extends State<LoginMobile> {
             builder: (context) => VerifyOtp(
               isLogin: true,
               Mobile: mobilecontroller.text,
-              otp: otp.toString(),
               isFrom: "signup",
             ),
           ),
@@ -200,6 +202,11 @@ class _LoginMobileState extends State<LoginMobile> {
           isLoading = false;
         });
       }
+    }).catchError((e) {
+      customSnackbar(context, e.toString());
+      setState(() {
+        isLoading = false;
+      });
     });
   }
 

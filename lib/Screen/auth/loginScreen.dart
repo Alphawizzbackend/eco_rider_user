@@ -1,31 +1,29 @@
-import 'dart:convert';
-
 import 'package:eco_rider_user/Screen/auth/verifyOtp.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/responsive.dart';
-import '../dashboard/dashboardScreen.dart';
 import 'custumScreen.dart';
 import 'loginMobile.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.notice});
+
+  /// Why the customer has to log in again.
+  final String? notice;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends State<LoginPage> with SafeSetState {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -57,6 +55,7 @@ class _LoginPageState extends State<LoginPage> {
                       maxLength: 10,
                       controller: mobilecontroller,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(
                         counterText: "",
                         prefixIcon: const Icon(
@@ -98,8 +97,8 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     InkWell(
                       onTap: () {
+                        if (isLoading) return;
                         if (_formKey.currentState!.validate()) {
-                          print("heererrre");
                           loginmobileApi();
                           //  Navigator.push(context, MaterialPageRoute(builder: (context) => Dashboard(),));
                         }
@@ -152,57 +151,15 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  var fcmToken;
-  getFCM() async {
-    final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
-    try {
-      fcmToken = await _firebaseMessaging.getToken() ?? "";
-    } on FirebaseException {}
-  }
-
-  void loginemailApi() {
-    setState(() {
-      isLoading = true;
-    });
-
-    var param = {
-      'email': emailC.text.toString(),
-      'password': passwordC.text.toString(),
-      'firebaseToken': fcmToken.toString(),
-    };
-
-    apiBaseHelper.postAPICall(loginurl, param).then((getData) async {
-      bool error = getData['status'];
-      String msg = getData['message'].toString();
-
-      print("email");
-      if (error == true) {
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.setString('userId', '${getData['data']['id']}');
-
-        customSnackbar(context, msg.toString());
-        Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => Dashboard(),
-            ));
-        setState(() {
-          isLoading = false;
-        });
-      } else {
-        customSnackbar(context, msg.toString());
-        setState(() {
-          isLoading = false;
-        });
-      }
-    });
-  }
-
   @override
   void initState() {
     // TODO: implement initState
     super.initState();
-    getFCM();
+    if (widget.notice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) customSnackbar(context, widget.notice!);
+      });
+    }
   }
 
   String? isFrom;
@@ -212,17 +169,14 @@ class _LoginPageState extends State<LoginPage> {
       isLoading = true;
     });
     final param = {'user_phone': mobilecontroller.text.trim()};
-    print('PrintzfadfData:_____${param}______');
     apiBaseHelper
         .postFormMultipartAPICall(loginurl, param)
         .then((getData) async {
-      print("sdhgshdghsgdh ${getData}");
+      if (!mounted) return;
       bool error = getData['status'];
       String msg = getData['message'].toString();
-      print('PrintData:_____${getData}______');
 
       if (error == true) {
-        var otp = getData['data'].toString();
         customSnackbar(context, msg.toString());
         Navigator.push(
           context,
@@ -230,7 +184,6 @@ class _LoginPageState extends State<LoginPage> {
             builder: (context) => VerifyOtp(
               isLogin: true,
               Mobile: mobilecontroller.text.trim(),
-              otp: otp.toString(),
               isFrom: "login",
             ),
           ),

@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../auth/custumScreen.dart';
@@ -17,7 +19,7 @@ class SupportScr extends StatefulWidget {
   State<SupportScr> createState() => _SupportScrState();
 }
 
-class _SupportScrState extends State<SupportScr> {
+class _SupportScrState extends State<SupportScr> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -79,15 +81,8 @@ class _SupportScrState extends State<SupportScr> {
                             ),
                             const Center(
                               child: Text(
-                                'Lorem Ipsum is simply dummy text of the',
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    color: AppColors.faqanswerColor),
-                              ),
-                            ),
-                            const Center(
-                              child: Text(
-                                'printing and typesetting industry.',
+                                'Call or email us and our support team will help you.',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                     fontSize: 15,
                                     color: AppColors.faqanswerColor),
@@ -112,7 +107,7 @@ class _SupportScrState extends State<SupportScr> {
                                     _makePhoneCall("tel:${mobilee.toString()}");
                                   },
                                   child: Text(
-                                    '+ ${mobilee ?? ""}',
+                                    '${mobilee ?? ""}',
                                     style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w400,
@@ -135,7 +130,8 @@ class _SupportScrState extends State<SupportScr> {
                                 SizedBox(
                                   width: 5,
                                 ),
-                                InkWell(
+                                Flexible(
+                                    child: InkWell(
                                   onTap: () {
                                     _sendEmail(emaill);
                                   },
@@ -146,7 +142,7 @@ class _SupportScrState extends State<SupportScr> {
                                         fontWeight: FontWeight.w400,
                                         color: AppColors.supportColor),
                                   ),
-                                ),
+                                )),
                               ],
                             ),
                             SizedBox(
@@ -178,54 +174,50 @@ class _SupportScrState extends State<SupportScr> {
       isLoading = true;
     });
 
-    var headers = {
-      'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
-    };
-    var request = http.MultipartRequest(
-        'POST', Uri.parse('${baseUrl}apiCustomerSupport'));
+    try {
+      var request = http.MultipartRequest(
+          'POST', Uri.parse('${baseUrl}apiCustomerSupport'));
 
-    request.headers.addAll(headers);
+      http.StreamedResponse response = await request.send();
 
-    http.StreamedResponse response = await request.send();
+      if (response.statusCode == 200) {
+        var result = await response.stream.bytesToString();
+        var finalresult = jsonDecode(result);
 
-    if (response.statusCode == 200) {
-      var result = await response.stream.bytesToString();
-      var finalresult = jsonDecode(result);
-
-      if (finalresult['status'] == true) {
-        setState(() {
-          mobilee = finalresult['data']['user_number'];
-          emaill = finalresult['data']['email'];
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          isLoading = false;
-        });
+        if (finalresult['status'] == true) {
+          setState(() {
+            mobilee = finalresult['data']['user_number'];
+            emaill = finalresult['data']['email'];
+          });
+        }
       }
-    } else {
-      print(response.reasonPhrase);
+    } catch (_) {
+      customSnackbar(context, 'Unable to load the support details');
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
     }
+  }
+
+  Future<void> _open(String url, String errorText) async {
+    try {
+      if (await launch(url)) return;
+    } catch (_) {}
+    customSnackbar(context, errorText);
   }
 
   _makePhoneCall(String phoneNumber) async {
-    if (await launch(phoneNumber)) {
-      await launch(phoneNumber);
-    } else {
-      throw 'Could not launch $phoneNumber';
-    }
+    if (mobilee == null) return;
+    await _open(phoneNumber, 'Could not open the dialer');
   }
 
-  _sendEmail(String emailAddress) async {
+  _sendEmail(String? emailAddress) async {
+    if (emailAddress == null) return;
     final Uri emailLaunchUri = Uri(
       scheme: 'mailto',
       path: emailAddress,
     );
-
-    if (await launch(emailLaunchUri.toString())) {
-      await launch(emailLaunchUri.toString());
-    } else {
-      throw 'Could not launch $emailAddress';
-    }
+    await _open(emailLaunchUri.toString(), 'Could not open the email app');
   }
 }

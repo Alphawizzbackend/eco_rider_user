@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/GetTransactionModel.dart';
@@ -16,7 +18,7 @@ class PaymentTransaction extends StatefulWidget {
   State<PaymentTransaction> createState() => _PaymentTransactionState();
 }
 
-class _PaymentTransactionState extends State<PaymentTransaction> {
+class _PaymentTransactionState extends State<PaymentTransaction> with SafeSetState {
   bool isLoading = false;
   List<TransactionData>? paymentList;
 
@@ -93,15 +95,17 @@ class _PaymentTransactionState extends State<PaymentTransaction> {
           _buildRow("Booking Id", item.bookingId ?? "-"),
           const SizedBox(height: 8),
           _isValidTransactionId(item.transactionId)
-              ? _buildRow("Payment Id", item.transactionId.toString())
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _buildRow("Payment Id", item.transactionId.toString()),
+                )
               : const SizedBox(),
           // _buildRow("Payment Id", item.transactionId ?? "-"),
-          const SizedBox(height: 8),
           _buildRow("Payment Type", item.paymentMode ?? "-"),
           const SizedBox(height: 8),
-          _buildRow("Amount", "${item.amount ?? "-"} /-"),
+          _buildRow("Amount", "₹ ${item.amount ?? "-"}"),
           const SizedBox(height: 8),
-          _buildRow("Date", item.createdAt ?? "-"),
+          _buildRow("Date", _formatDate(item.createdAt)),
         ],
       ),
     );
@@ -149,6 +153,16 @@ class _PaymentTransactionState extends State<PaymentTransaction> {
     );
   }
 
+  // Same date format as in the wallet history.
+  String _formatDate(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '-';
+    try {
+      return DateFormat('dd/MM/yy hh:mm a').format(DateTime.parse(raw.trim()));
+    } catch (_) {
+      return raw;
+    }
+  }
+
   bool _isValidTransactionId(dynamic transactionId) {
     if (transactionId == null) return false;
     
@@ -168,7 +182,6 @@ class _PaymentTransactionState extends State<PaymentTransaction> {
     final String? userId = prefs.getString('userId');
 
     final param = {'user_id': userId.toString()};
-    print('aoiapfhfh:_____${param}______');
 
     apiBaseHelper.postAPICall(paymneturl, param).then((getData) {
       if (getData['status'] == true) {

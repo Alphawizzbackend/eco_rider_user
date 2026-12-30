@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer';
 import 'dart:io';
 
 import 'package:http/http.dart';
+
+import '../../Helper/test_otp.dart';
 
 import 'apiConstants.dart';
 
@@ -24,8 +25,6 @@ class ApiBaseHelper {
   Future<dynamic> postMultipartAPICall(Uri url, Map<String, String> fields,
       List<Map<String, dynamic>> files) async {
     var responseJson;
-    log('${url}');
-    log('${fields}');
 
     try {
       var request = MultipartRequest('POST', url);
@@ -43,7 +42,6 @@ class ApiBaseHelper {
       var response = await request.send().timeout(Duration(seconds: 50));
       // Read the response
       var responseString = await response.stream.bytesToString();
-      log(responseString);
 
       responseJson = _response(Response(responseString, response.statusCode));
     } on SocketException catch (e) {
@@ -64,22 +62,17 @@ class ApiBaseHelper {
 
   Future<dynamic> postAPICall(Uri url, Map param) async {
     var responseJson;
-    log('post api url ${url}');
-    log('nad params ${param}');
 
     try {
-      print("hererrererererere ${responseJson}");
       final response =
           await post(url, body: param.isNotEmpty ? param : [], headers: headers)
               .timeout(const Duration(seconds: timeOut));
-      log('response for the api ${response.body}');
       responseJson = _response(response);
     } on SocketException catch (e) {
       throw ApiException('No Internet connection');
     } on TimeoutException {
       throw ApiException('Something went wrong, Server not Responding');
     } on Exception catch (e) {
-      print("gerereeee");
       throw ApiException('Something Went wrong with ${e.toString()}');
     }
     return responseJson;
@@ -87,12 +80,9 @@ class ApiBaseHelper {
 
   Future<dynamic> getAPICall(Uri url) async {
     var responseJson;
-    log('${url}');
     try {
       final response = await get(url, headers: headers)
           .timeout(const Duration(seconds: timeOut));
-
-      log('${response.statusCode}');
 
       responseJson = _response(response);
     } on SocketException catch (e) {
@@ -108,7 +98,7 @@ class ApiBaseHelper {
   dynamic _response(Response response) {
     final body = response.body.toString();
     if (response.statusCode == 200) {
-      return json.decode(body);
+      return TestOtp.read(json.decode(body));
     }
 
     try {
@@ -161,6 +151,4 @@ class InvalidInputException extends CustomException {
   InvalidInputException([message]) : super(message, 'Invalid Input: ');
 }
 
-Map<String, String> get headers => {
-      'Cookie': 'ci_session=oajil521mt6h6rftjh4okh2l0qgqoqli',
-    };
+Map<String, String> get headers => {};

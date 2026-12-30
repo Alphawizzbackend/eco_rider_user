@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/getTranjectionModel.dart';
@@ -17,7 +19,7 @@ class Tranjection extends StatefulWidget {
   State<Tranjection> createState() => _TranjectionState();
 }
 
-class _TranjectionState extends State<Tranjection> {
+class _TranjectionState extends State<Tranjection> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -99,7 +101,7 @@ class _TranjectionState extends State<Tranjection> {
                                         1.6,
                                     width: MediaQuery.of(context).size.width,
                                     child: const Center(
-                                      child: Text('Payment History Not Found'),
+                                      child: Text('No Transactions Found'),
                                     ),
                                   )
                                 : Container(
@@ -116,7 +118,8 @@ class _TranjectionState extends State<Tranjection> {
                                             padding: const EdgeInsets.only(
                                                 bottom: 7),
                                             child: Container(
-                                              height: 150,
+                                              constraints: const BoxConstraints(
+                                                  minHeight: 150),
                                               decoration: BoxDecoration(
                                                   borderRadius:
                                                       BorderRadius.circular(13),
@@ -163,7 +166,7 @@ class _TranjectionState extends State<Tranjection> {
                                                                 child: Text(
                                                                   tranjectionList[
                                                                               index]
-                                                                          .gatewayName ??
+                                                                          .note ??
                                                                       "",
                                                                   style: const TextStyle(
                                                                       fontWeight:
@@ -213,7 +216,7 @@ class _TranjectionState extends State<Tranjection> {
                                                                 child: Text(
                                                                   tranjectionList[
                                                                               index]
-                                                                          .gatewayName ??
+                                                                          .paymentMode ??
                                                                       "",
                                                                   style: const TextStyle(
                                                                       fontWeight:
@@ -261,7 +264,7 @@ class _TranjectionState extends State<Tranjection> {
                                                                     Alignment
                                                                         .topRight,
                                                                 child: Text(
-                                                                  "${tranjectionList[index].balance ?? ""} /-",
+                                                                  "₹ ${tranjectionList[index].balance ?? ""}",
                                                                   style: const TextStyle(
                                                                       fontWeight:
                                                                           FontWeight
@@ -384,6 +387,11 @@ class _TranjectionState extends State<Tranjection> {
           });
         }
       },
-    );
+    ).catchError((e) {
+      customSnackbar(context, e.toString());
+      setState(() {
+        isLoading = false;
+      });
+    });
   }
 }
