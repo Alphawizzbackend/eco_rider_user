@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../Helper/Colors.dart';
+import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/notificationModel.dart';
@@ -19,7 +21,7 @@ class NotificationScr extends StatefulWidget {
   State<NotificationScr> createState() => _NotificationScrState();
 }
 
-class _NotificationScrState extends State<NotificationScr> {
+class _NotificationScrState extends State<NotificationScr> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -58,7 +60,7 @@ class _NotificationScrState extends State<NotificationScr> {
                                     width: MediaQuery.of(context).size.width,
                                     child: Center(
                                       child: Text(
-                                        'Notification Not Found',
+                                        'No Notifications Found',
                                         style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.bold),
@@ -81,7 +83,8 @@ class _NotificationScrState extends State<NotificationScr> {
                                                     BorderRadius.circular(13),
                                                 border: Border.all(
                                                     color: AppColors.primary,
-                                                    width: 1)),
+                                                    width: 1),
+                                                color: AppColors.whiteTemp),
                                             child: Padding(
                                               padding: const EdgeInsets.all(12),
                                               child: Column(
@@ -180,34 +183,26 @@ class _NotificationScrState extends State<NotificationScr> {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     var userId = prefs.getString('userId');
 
-    var headers = {
-      'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
-    };
-    var request = http.MultipartRequest(
-        'POST', Uri.parse('${baseUrl}apiGetNotification'));
-    request.fields.addAll({
-      'user_id': userId.toString(),
-      // 'user_id': "2",
-    });
-    print('notificationkf:_____${request.fields}______');
-    print(request.url);
-    print(request.fields);
-    request.headers.addAll(headers);
-
-    http.StreamedResponse response = await request.send();
-
-    var result = await response.stream.bytesToString();
-    var finalresult = jsonDecode(result);
-
-    if (finalresult['status'] == true) {
-      setState(() {
-        setState(() {
-          getNotiList = NotificationModel.fromJson(finalresult).data ?? [];
-
-          isLoading = false;
-        });
+    try {
+      var request = http.MultipartRequest(
+          'POST', Uri.parse('${baseUrl}apiGetNotification'));
+      request.fields.addAll({
+        'user_id': userId.toString(),
       });
-    } else {
+
+      http.StreamedResponse response = await request.send();
+
+      var result = await response.stream.bytesToString();
+      var finalresult = jsonDecode(result);
+
+      if (finalresult['status'] == true) {
+        setState(() {
+          getNotiList = NotificationModel.fromJson(finalresult).data;
+        });
+      }
+    } catch (_) {
+      customSnackbar(context, 'Unable to load notifications');
+    } finally {
       setState(() {
         isLoading = false;
       });

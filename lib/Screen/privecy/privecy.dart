@@ -151,6 +151,7 @@ import 'package:flutter_html/flutter_html.dart';
 
 import 'package:http/http.dart' as http;
 import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../auth/custumScreen.dart';
@@ -162,7 +163,7 @@ class PrivecyScr extends StatefulWidget {
   State<PrivecyScr> createState() => _PrivecyScrState();
 }
 
-class _PrivecyScrState extends State<PrivecyScr> {
+class _PrivecyScrState extends State<PrivecyScr> with SafeSetState {
   @override
   void initState() {
     super.initState();
@@ -279,16 +280,10 @@ class _PrivecyScrState extends State<PrivecyScr> {
         isLoading = true;
       });
 
-      var headers = {
-        'Cookie': 'ci_session=5ced56ad2a7cea8f2355af0c33e393cb0482cb89',
-      };
-
       var request = http.Request(
         'POST',
         Uri.parse('${baseUrl}apiprivacy_policy'),
       );
-
-      request.headers.addAll(headers);
 
       http.StreamedResponse response = await request.send();
 
@@ -307,21 +302,18 @@ class _PrivecyScrState extends State<PrivecyScr> {
           setState(() {
             getdataa = null;
           });
-          print("API ERROR: status false or data empty");
         }
       } else {
         // API error
         setState(() {
           getdataa = null;
         });
-        print("API RESPONSE ERROR: ${response.reasonPhrase}");
       }
     } catch (e) {
       // Exception
       setState(() {
         getdataa = null;
       });
-      print("EXCEPTION: $e");
     } finally {
       if (mounted) {
         setState(() {

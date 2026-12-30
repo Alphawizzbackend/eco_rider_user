@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../Screen/auth/loginScreen.dart';
 import '../Screen/dashboard/dashboardScreen.dart';
 import 'Colors.dart';
+import 'extension.dart';
 import 'loadingwidget.dart';
 
 class Internetcheck extends StatefulWidget {
@@ -15,7 +16,7 @@ class Internetcheck extends StatefulWidget {
   State<Internetcheck> createState() => _InternetcheckState();
 }
 
-class _InternetcheckState extends State<Internetcheck> {
+class _InternetcheckState extends State<Internetcheck> with SafeSetState {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -85,6 +86,7 @@ class _InternetcheckState extends State<Internetcheck> {
                 ),
                 InkWell(
                   onTap: () {
+                    if (isloading) return;
                     setState(() {
                       isloading = true;
                     });
@@ -120,7 +122,8 @@ class _InternetcheckState extends State<Internetcheck> {
   var userId;
   void internetConnection() async {
     try {
-      final result = await InternetAddress.lookup('example.com');
+      final result = await InternetAddress.lookup('example.com')
+          .timeout(const Duration(seconds: 10));
       if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
         Future.delayed(
           Duration(seconds: 3),
@@ -129,7 +132,7 @@ class _InternetcheckState extends State<Internetcheck> {
           },
         );
       }
-    } on SocketException catch (_) {
+    } catch (_) {
       Future.delayed(
         Duration(seconds: 3),
         () {
@@ -147,8 +150,7 @@ class _InternetcheckState extends State<Internetcheck> {
       () async {
         final SharedPreferences prefs = await SharedPreferences.getInstance();
         userId = prefs.getString('userId');
-        print(userId);
-        print(userId.runtimeType);
+        if (!mounted) return;
 
         if (userId == null) {
           Navigator.pushReplacement(

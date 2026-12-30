@@ -71,7 +71,8 @@ class _DashboardState extends State<Dashboard> {
                 ],
               );
             });
-        return true;
+        // Stay here; the dialog's YES button closes the app.
+        return false;
       },
       child: SafeArea(
           child: Scaffold(
@@ -142,7 +143,6 @@ class _DashboardState extends State<Dashboard> {
 
   void _handleNavigationChange(int index) {
     setState(() {
-      print(index);
       selectedIndex = index;
       switch (index) {
         case 0:

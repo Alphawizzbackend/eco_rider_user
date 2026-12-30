@@ -50,5 +50,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your location is used to set the pickup point and show nearby vehicles.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera is used to take your profile photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Your photos are used to choose a profile photo.</string>
 </dict>
 </plist>

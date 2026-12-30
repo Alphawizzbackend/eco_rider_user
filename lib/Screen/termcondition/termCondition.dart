@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../auth/custumScreen.dart';
@@ -18,7 +19,7 @@ class TermsConditionScrr extends StatefulWidget {
   State<TermsConditionScrr> createState() => _TermsConditionScrrState();
 }
 
-class _TermsConditionScrrState extends State<TermsConditionScrr> {
+class _TermsConditionScrrState extends State<TermsConditionScrr> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -32,7 +33,7 @@ class _TermsConditionScrrState extends State<TermsConditionScrr> {
       child: Scaffold(
         body: Stack(
           children: [
-            customdecorationFORScr(context, "Term & Conditions"),
+            customdecorationFORScr(context, "Terms & Conditions"),
             Container(
               margin: EdgeInsets.only(
                   top: Responsive.cardTop(context, OverlayCardType.secondary)),
@@ -56,7 +57,7 @@ class _TermsConditionScrrState extends State<TermsConditionScrr> {
                           width: 20,
                         ),
                         Text(
-                          "Term & Conditions",
+                          "Terms & Conditions",
                           style: TextStyle(
                               fontWeight: FontWeight.w500,
                               color: AppColors.blackTemp,
@@ -71,7 +72,12 @@ class _TermsConditionScrrState extends State<TermsConditionScrr> {
                       Divider(
                         color: AppColors.tabtextColor,
                       ),
-                      !isLoading
+                      isLoading
+                          ? Container(
+                              height: MediaQuery.of(context).size.height / 2,
+                              child: Center(child: LoadingWidget2(context)))
+                          : getdataa != null &&
+                                  getdataa.toString().isNotEmpty
                           ? Padding(
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 15),
@@ -177,16 +183,10 @@ class _TermsConditionScrrState extends State<TermsConditionScrr> {
         isLoading = true;
       });
 
-      var headers = {
-        'Cookie': 'ci_session=5ced56ad2a7cea8f2355af0c33e393cb0482cb89',
-      };
-
       var request = http.Request(
         'POST',
         Uri.parse('${baseUrl}apiterms_and_conditions'),
       );
-
-      request.headers.addAll(headers);
 
       http.StreamedResponse response = await request.send();
 
@@ -201,13 +201,10 @@ class _TermsConditionScrrState extends State<TermsConditionScrr> {
             getdataa = finalresult['data'][0]['value'];
           });
         } else {
-          print("API ERROR: Status false or data empty");
         }
       } else {
-        print("API RESPONSE ERROR: ${response.reasonPhrase}");
       }
     } catch (e) {
-      print("EXCEPTION: $e");
     } finally {
       if (mounted) {
         setState(() {

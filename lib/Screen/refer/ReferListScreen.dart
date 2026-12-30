@@ -59,7 +59,7 @@ class _ReferListScreenState extends State<ReferListScreen> {
         body: Stack(
           children: [
             // Layer 1: Custom AppBar (orange bg + white rounded body)
-            customdecorationFORScr(context, "Refferal history"),
+            customdecorationFORScr(context, "Referral History"),
 
             // Layer 2: List sits exactly inside the white area
             Positioned(

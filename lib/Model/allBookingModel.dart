@@ -124,6 +124,7 @@ class BookingDataModel {
   dynamic driverAmount;
   dynamic driverName;
   dynamic driverNumber;
+  dynamic driverIsVerified;
   dynamic driverComment;
   String? tripId;
   String? bookingId;
@@ -235,6 +236,7 @@ class BookingDataModel {
       this.driverAmount,
       this.driverName,
       this.driverNumber,
+      this.driverIsVerified,
       this.driverComment,
       this.tripId,
       this.bookingId,
@@ -261,6 +263,7 @@ class BookingDataModel {
     uneaqueId = json['uneaque_id'];
     purpose = json['purpose'];
     driverId = json['driver_id'];
+    driverIsVerified = json['driver_is_verified'];
     pickupArea = json['pickup_area'];
     pickupDate = json['pickup_date'];
     dropArea = json['drop_area'];

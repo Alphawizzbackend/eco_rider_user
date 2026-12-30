@@ -46,6 +46,7 @@ class GetDriverListModel {
   String?  amount;
   String?  vehicleType;
   String? reportingTime;
+  dynamic isVerified;
 
   GetDriverListModel({
      this.userName,
@@ -69,6 +70,7 @@ class GetDriverListModel {
      this.amount,
      this.vehicleType,
     this.reportingTime,
+    this.isVerified,
   });
 
   factory GetDriverListModel.fromJson(Map<String, dynamic> json) => GetDriverListModel(
@@ -93,6 +95,7 @@ class GetDriverListModel {
     amount: json["amount"]?? "",
     vehicleType: json["vehicle_type"]?? "",
     reportingTime:json["reporting_time"],
+    isVerified: json["is_verified"],
   );
 
   Map<String, dynamic> toJson() => {

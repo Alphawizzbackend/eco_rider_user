@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Helper/responsive.dart';
 import '../../Widget/responsive_layout.dart';
@@ -19,7 +20,7 @@ class FaqsScrr extends StatefulWidget {
   State<FaqsScrr> createState() => _FaqsScrrState();
 }
 
-class _FaqsScrrState extends State<FaqsScrr> {
+class _FaqsScrrState extends State<FaqsScrr> with SafeSetState {
   @override
   void initState() {
     // TODO: implement initState
@@ -52,15 +53,43 @@ class _FaqsScrrState extends State<FaqsScrr> {
                     ),
                     const SizedBox(height: 12),
                     Expanded(
-                      child: !isLoading
+                      child: !isLoading && _failed
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.wifi_off,
+                                      size: 40, color: AppColors.onSurfaceMuted),
+                                  const SizedBox(height: 10),
+                                  const Text(
+                                    'The questions could not be loaded.\nPlease check your connection.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  ElevatedButton(
+                                    onPressed: getprivecy,
+                                    child: const Text('Try Again'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : !isLoading && faqList.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No FAQs Found',
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.bold),
+                              ),
+                            )
+                          : !isLoading
                           ? ListView.builder(
                               padding: const EdgeInsets.all(15),
                               itemBuilder: (context, index) {
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 8),
                                   child: faqTileDetails(
-                                      question: "${faqList[index].title}",
-                                      answer: '${faqList[index].description}',
+                                      question: faqList[index].title.trim(),
+                                      answer: faqList[index].description,
                                       index: index + 1),
                                 );
                               },
@@ -116,9 +145,8 @@ class _FaqsScrrState extends State<FaqsScrr> {
                 padding: EdgeInsets.all(10),
                 margin: EdgeInsets.symmetric(horizontal: 5),
                 color: AppColors.faqanswerColor.withOpacity(.3),
-                child: Html(
-                  data: answer,
-                ))
+                width: double.infinity,
+                child: faqAnswer(answer))
             : Container(),
       ],
     );
@@ -127,79 +155,31 @@ class _FaqsScrrState extends State<FaqsScrr> {
   bool isLoading = false;
   FaqDataModel? faqDataModel;
   List<Faqllist> faqList = [];
-  var getdataa;
 
-  // Future<void> getprivecy() async {
-  //   setState(() {
-  //     isLoading = true;
-  //   });
-  //
-  //   var headers = {
-  //     'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
-  //   };
-  //   var request = http.MultipartRequest('POST', Uri.parse('${baseUrl}apifaqs'));
-  //
-  //   request.headers.addAll(headers);
-  //
-  //   http.StreamedResponse response = await request.send();
-  //
-  //   if (response.statusCode == 200) {
-  //     var result = await response.stream.bytesToString();
-  //     var finalresult = jsonDecode(result);
-  //
-  //     if (finalresult['status'] == true) {
-  //       setState(() {
-  //         faqList = FaqDataModel.fromJson(finalresult).data ?? [];
-  //         isLoading = false;
-  //       });
-  //     } else {
-  //       setState(() {
-  //         isLoading = false;
-  //       });
-  //     }
-  //   } else {
-  //     print(response.reasonPhrase);
-  //   }
-  // }
+  bool _failed = false;
 
   Future<void> getprivecy() async {
+    setState(() {
+      isLoading = true;
+      _failed = false;
+    });
     try {
+      final response = await http.post(Uri.parse('${baseUrl}apifaqs'),
+          body: {'audience': 'user'}).timeout(const Duration(seconds: 30));
+      final reply = jsonDecode(response.body);
+      if (response.statusCode != 200) throw const FormatException();
+      final data = reply['data'];
       setState(() {
-        isLoading = true;
+        // Driver questions belong to the driver app.
+        faqList = reply['status'] == true && data is List && data.isNotEmpty
+            ? FaqDataModel.fromJson(reply)
+                .data
+                .where((faq) => faq.audience.toLowerCase() != 'driver')
+                .toList()
+            : [];
       });
-
-      var headers = {
-        'Cookie': 'ci_session=6c0fcaf4599389035573c1a4171e5a8fb5c97331'
-      };
-
-      var request = http.MultipartRequest(
-        'POST',
-        Uri.parse('${baseUrl}apifaqs'),
-      );
-
-      request.headers.addAll(headers);
-
-      http.StreamedResponse response = await request.send();
-
-      if (response.statusCode == 200) {
-        var result = await response.stream.bytesToString();
-
-        var finalresult = jsonDecode(result);
-
-        if (finalresult['status'] == true &&
-            finalresult['data'] != null &&
-            finalresult['data'].isNotEmpty) {
-          setState(() {
-            getdataa = finalresult['data'][0]['description'];
-          });
-        } else {
-          print("API ERROR: status false or data empty");
-        }
-      } else {
-        print("API RESPONSE ERROR: ${response.reasonPhrase}");
-      }
-    } catch (e) {
-      print("EXCEPTION: $e");
+    } catch (_) {
+      setState(() => _failed = true);
     } finally {
       // THIS ALWAYS RUNS → LOADER WILL ALWAYS STOP
       if (mounted) {
@@ -209,4 +189,13 @@ class _FaqsScrrState extends State<FaqsScrr> {
       }
     }
   }
+}
+
+final _markup = RegExp(r'<[a-zA-Z/][^>]*>|&(#\d+|\w+);');
+
+/// Answers are plain text; some older ones contain HTML. Neither shows tags,
+/// and the line breaks of the plain ones stay.
+Widget faqAnswer(String answer) {
+  final text = answer.trim();
+  return _markup.hasMatch(text) ? Html(data: text) : Text(text);
 }

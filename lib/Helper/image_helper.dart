@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
+import 'Colors.dart';
+
 String resolveImageUrl(String? path) {
   if (path == null) return '';
   final trimmed = path.trim();
@@ -89,6 +91,26 @@ Future<BitmapDescriptor> carMapMarkerIcon() => ecoRiderMapMarkerIcon();
 
 Future<BitmapDescriptor> _defaultDriverMarker() async {
   return carMapMarkerIcon();
+}
+
+/// Round profile photo; shows a person icon when there is no usable image.
+Widget buildAvatar(String? path, {double radius = 36}) {
+  return CircleAvatar(
+    radius: radius,
+    backgroundColor: AppColors.whiteTemp,
+    child: ClipOval(
+      child: buildNetworkImage(
+        path,
+        height: radius * 2,
+        width: radius * 2,
+        errorWidget: Icon(
+          Icons.person,
+          size: radius * 1.2,
+          color: AppColors.primary,
+        ),
+      ),
+    ),
+  );
 }
 
 Widget buildNetworkImage(

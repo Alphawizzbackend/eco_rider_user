@@ -45,8 +45,9 @@ class ChargeData {
   dynamic toTime;
   bool? isOutstation;
   String? tripType;
-  int? perKmCharge;
-  double? distanceKm;
+  // The API sends whole and fractional numbers here.
+  num? perKmCharge;
+  num? distanceKm;
   dynamic? distanceAmount;
   Cars? cars;
 
@@ -102,8 +103,8 @@ class ChargeData {
     cars = json['cars'] != null ? new Cars.fromJson(json['cars']) : null;
     isOutstation = json['is_outstation'];
     tripType = json['trip_type'];
-    perKmCharge = json['per_km_charge'];
-    distanceKm = json['distance_km'];
+    perKmCharge = num.tryParse('${json['per_km_charge']}');
+    distanceKm = num.tryParse('${json['distance_km']}');
     distanceAmount = json['distance_amount'];
   }
 

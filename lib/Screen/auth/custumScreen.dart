@@ -110,7 +110,7 @@ Widget customAuthDegineforForget(
                 height: 15,
               ),
               const Text(
-                "There are many variations of passages of Lorem Ipsum available, but the majority have suffered alteration in some form, by injected humour, or randomised words which don't look even slightly believable.",
+                "Enter your registered mobile number or email. We will send you an OTP to reset your password.",
                 style: TextStyle(fontSize: 12, color: AppColors.whiteTemp),
               )
             ],
@@ -267,7 +267,7 @@ Widget customchangepassword(
                 height: 15,
               ),
               const Text(
-                "There are many variations of passages of Lorem Ipsum available, but the majority have suffered alteration in some form, by injected humour, or randomised words which don't look even slightly believable.",
+                "Set a new password for your account.",
                 style: TextStyle(fontSize: 12, color: AppColors.whiteTemp),
               )
             ],
@@ -321,7 +321,9 @@ Widget customAuthDegineforprofle(
                 children: [
                   InkWell(
                       onTap: () {
-                        Navigator.pop(context);
+                        // This page is a tab of the start screen, so there may be
+                        // nothing below it: ask for exit instead of popping it.
+                        Navigator.maybePop(context);
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
@@ -438,7 +440,8 @@ Widget customdecorationFORScr(BuildContext context, String titlee) {
   );
 }
 
-Widget customdwithoutBackScr(BuildContext context, String titlee) {
+Widget customdwithoutBackScr(BuildContext context, String titlee,
+    {bool showBack = false}) {
   return Stack(
     children: [
       Container(
@@ -465,7 +468,19 @@ Widget customdwithoutBackScr(BuildContext context, String titlee) {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  SizedBox(),
+                  if (showBack)
+                    InkWell(
+                      onTap: () {
+                        Navigator.pop(context);
+                      },
+                      child: const Icon(
+                        Icons.arrow_back_ios,
+                        color: AppColors.whiteTemp,
+                        size: 20,
+                      ),
+                    )
+                  else
+                    const SizedBox(),
                   Text(
                     titlee,
                     style: const TextStyle(
@@ -473,7 +488,8 @@ Widget customdwithoutBackScr(BuildContext context, String titlee) {
                         color: AppColors.whiteTemp,
                         fontWeight: FontWeight.w500),
                   ),
-                  const SizedBox()
+                  // Same width as the icon, so the title stays centred.
+                  SizedBox(width: showBack ? 20 : 0)
                 ],
               ),
             ],
@@ -544,9 +560,9 @@ Widget customdecorationhomeScreen(BuildContext context, String titlee) {
                               builder: (context) => const NotificationScr(),
                             ));
                       },
-                      child: Image.asset(
-                        'assets/images/notification.png',
-                        scale: 1.5,
+                      child: const Icon(
+                        Icons.notifications,
+                        color: AppColors.whiteTemp,
                       ))
                 ],
               ),
@@ -628,9 +644,9 @@ Widget orderdetailsCustom(BuildContext context, String titlee) {
                         ),
                       );
                     },
-                    child: Image.asset(
-                      'assets/images/notification.png',
-                      scale: 1.5,
+                    child: const Icon(
+                      Icons.notifications,
+                      color: AppColors.whiteTemp,
                     ),
                   ),
                 ],

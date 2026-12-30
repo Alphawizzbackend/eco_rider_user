@@ -1,37 +1,34 @@
 
 import 'dart:convert';
-import 'package:firebase_core/firebase_core.dart';
+import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+// Runs in its own isolate, so it has to be a top-level function.
+@pragma('vm:entry-point')
+Future<void> handleBackgroundMessageing(RemoteMessage msg) async {}
+
 class NotificationClass{
   final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
 
 
   initNotification() async {
 
-    await _firebaseMessaging.requestPermission();
+    FirebaseMessaging.onBackgroundMessage(handleBackgroundMessageing);
     try{
-      String fcmToken=await  _firebaseMessaging.getToken()??"";
-      print("=============FCM Token=============${fcmToken.toString()}");
-
-    } on FirebaseException{
+      await _firebaseMessaging.requestPermission();
+      await _firebaseMessaging.getToken();
+    } catch (_) {
+      // No network / Play services: notifications are set up again on next start.
     }
-// FirebaseMessaging.onBackgroundMessage(handleBackgroundMessageing);
 
-    initPushNotification();
-  }
-  Future<void> handleBackgroundMessageing(RemoteMessage msg)async {
-
-    print("title :${msg.notification?.title}");
-    print("title :${msg.notification?.body}");
-    print("title :${msg.data}");
-
+    await initPushNotification();
   }
 //user ka code background and terminate mode ke liye hai,
 
 
 // neche ka code notification screen me navigate hone ke liye hai
-  initPushNotification() async {
+  Future<void> initPushNotification() async {
     await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
       alert: true,
       sound: true,
@@ -41,7 +38,14 @@ class NotificationClass{
     );
     FirebaseMessaging.instance.getInitialMessage().then(handleMessage)  ;
     FirebaseMessaging.onMessageOpenedApp.listen(handleMessage)  ;
-    FirebaseMessaging.onBackgroundMessage(handleBackgroundMessageing)  ;
+
+    // iOS shows foreground notifications itself (options above).
+    if (!Platform.isAndroid) return;
+    await _localNotificationplugin.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@drawable/notiicon'),
+      ),
+    );
 
     FirebaseMessaging.onMessage.listen((msgg){
 

@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Api services/api_services/apiStrings.dart';
+import '../../Helper/extension.dart';
 import '../../Model/referralModel.dart';
 import '../auth/custumScreen.dart';
 import 'SimBtn.dart';
@@ -23,7 +24,7 @@ class ReferEarn extends StatefulWidget {
   _ReferEarnState createState() => _ReferEarnState();
 }
 
-class _ReferEarnState extends State<ReferEarn> {
+class _ReferEarnState extends State<ReferEarn> with SafeSetState {
   String? referralCode;
   String? walletAmount;
   String? referralEarnAmount;
@@ -69,7 +70,6 @@ class _ReferEarnState extends State<ReferEarn> {
         Uri.parse('${baseUrl}user_referral_history'),
       );
       request.fields.addAll({'user_id': userId.toString()});
-      print('referljhcvsjbvsv:_____${request.fields}______');
       http.StreamedResponse response = await request.send();
       var responseBody = await response.stream.bytesToString();
       var jsonData = jsonDecode(responseBody);
@@ -96,8 +96,7 @@ class _ReferEarnState extends State<ReferEarn> {
     try {
       var request = http.MultipartRequest(
         'GET',
-        Uri.parse(
-            'https://developmentalphawizz.com/eco_rider/api/Authentication/get_referral_amounts'),
+        Uri.parse('${baseUrl}get_referral_amounts'),
       );
       http.StreamedResponse response = await request.send();
       var responseBody = await response.stream.bytesToString();
@@ -259,7 +258,7 @@ class _ReferEarnState extends State<ReferEarn> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          'Earn upto ₹${referralEarnAmount ?? '...'} per\nfriend you invite',
+                                          'Earn up to ₹${referralEarnAmount ?? '...'} per\nfriend you invite',
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 15,
@@ -282,13 +281,19 @@ class _ReferEarnState extends State<ReferEarn> {
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Text(
-                                                  referralCode ?? '...',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.bold,
-                                                    letterSpacing: 1.5,
+                                                Flexible(
+                                                  child: Text(
+                                                    referralCode ?? '...',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      letterSpacing: 1.5,
+                                                    ),
                                                   ),
                                                 ),
                                                 const SizedBox(width: 8),

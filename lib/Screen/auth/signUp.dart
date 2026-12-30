@@ -12,6 +12,7 @@ import '../../Api services/api_services/apiConstants.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/cityModel.dart';
 import '../../Widget/custom_app_button.dart';
@@ -21,13 +22,16 @@ import 'custumScreen.dart';
 
 class SignUpScr extends StatefulWidget {
   String? mobile;
-  SignUpScr({super.key, this.mobile});
+
+  /// Proof that the OTP for [mobile] was entered.
+  String? signupToken;
+  SignUpScr({super.key, this.mobile, this.signupToken});
 
   @override
   State<SignUpScr> createState() => _SignUpScrState();
 }
 
-class _SignUpScrState extends State<SignUpScr> {
+class _SignUpScrState extends State<SignUpScr> with SafeSetState {
   final emailC = TextEditingController();
   final passwordC = TextEditingController();
   final confirmPasswordC = TextEditingController();
@@ -45,28 +49,27 @@ class _SignUpScrState extends State<SignUpScr> {
 
   CityModel? cityModel;
   Future<void> getCity() async {
-    var headers = {
-      'Cookie': 'ci_session=ef4cdcf5fae671b774c89a042e7086c10cd490e0'
-    };
-    var request =
-        http.MultipartRequest('POST', Uri.parse('${baseUrl}apigetCity'));
+    try {
+      var request =
+          http.MultipartRequest('POST', Uri.parse('${baseUrl}apigetCity'));
 
-    request.headers.addAll(headers);
+      http.StreamedResponse response = await request.send();
 
-    http.StreamedResponse response = await request.send();
-
-    if (response.statusCode == 200) {
-      var result = await response.stream.bytesToString();
-      var finalResult = jsonDecode(result);
-      if (finalResult['status'] == true) {
-        setState(() {
-          cityModel = CityModel.fromJson(finalResult);
-        });
+      if (response.statusCode == 200) {
+        var result = await response.stream.bytesToString();
+        var finalResult = jsonDecode(result);
+        if (finalResult['status'] == true) {
+          setState(() {
+            cityModel = CityModel.fromJson(finalResult);
+          });
+        } else {
+          customSnackbar(context, finalResult['message'].toString());
+        }
       } else {
-        customSnackbar(context, finalResult['message'].toString());
+        customSnackbar(context, 'Unable to load cities');
       }
-    } else {
-      print(response.reasonPhrase);
+    } catch (_) {
+      customSnackbar(context, 'Unable to load cities');
     }
   }
 
@@ -391,7 +394,6 @@ class _SignUpScrState extends State<SignUpScr> {
                                   setState(() {
                                     selectCityId = newValue;
                                     cityError = false;
-                                    print('Selected City ID: $selectCityId');
                                   });
                                 },
                                 items: cityModel?.data.map((dynamic location) {
@@ -641,6 +643,7 @@ class _SignUpScrState extends State<SignUpScr> {
                     const SizedBox(height: 16),
                     InkWell(
                       onTap: () {
+                        if (isLoading) return;
                         signUp();
                       },
                       child: !isLoading
@@ -652,7 +655,13 @@ class _SignUpScrState extends State<SignUpScr> {
                     const SizedBox(height: 50),
                     InkWell(
                       onTap: () {
-                        Navigator.pop(context);
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const LoginPage(),
+                          ),
+                          (route) => false,
+                        );
                       },
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -663,7 +672,7 @@ class _SignUpScrState extends State<SignUpScr> {
                                 fontSize: 15, fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            "Log In",
+                            " Log In",
                             style: TextStyle(
                                 color: AppColors.primary,
                                 fontSize: 15,
@@ -772,6 +781,7 @@ class _SignUpScrState extends State<SignUpScr> {
       'user_fullname': ownernameController.text.trim(),
       'user_email': emailC.text.trim(),
       'user_phone': mobilecontroller.text.trim(),
+      'signup_token': widget.signupToken.toString(),
       'gender': _selectvehiclecat.toString(),
       'dob': '${_selectedDob!.year}-${_selectedDob!.month.toString().padLeft(2, '0')}-${_selectedDob!.day.toString().padLeft(2, '0')}',
 
@@ -782,19 +792,20 @@ class _SignUpScrState extends State<SignUpScr> {
       'friends_code': referalController.text.trim(),
     };
     List<Map<String, dynamic>> imagefile = [];
-    print("sign up par $param image here $imagefile");
     apiBaseHelper
         .postMultipartAPICall(registrationurl, param, imagefile)
         .then((getData) {
       bool error = getData['status'];
       String msg = getData['message'];
       if (error == true) {
+        if (!mounted) return;
         customSnackbar(context, msg.toString());
-        Navigator.pushReplacement(
+        Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
               builder: (context) => LoginPage(),
-            ));
+            ),
+            (route) => false);
         setState(() {
           isLoading = false;
         });

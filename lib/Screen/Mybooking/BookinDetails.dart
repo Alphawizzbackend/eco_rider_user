@@ -1,13 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:eco_rider_user/Api%20services/api_services/apiConstants.dart';
-import 'package:eco_rider_user/Screen/homepage/homePage.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,10 +13,15 @@ import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/Constants.dart';
 import '../../Helper/Widget.dart';
+import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/image_helper.dart';
 import '../../Helper/loadingwidget.dart';
+import '../../Helper/ride_state.dart';
 import '../../Model/ReasonModel.dart';
 import '../../Model/allBookingModel.dart';
+import '../../Widget/cancel_ride_dialog.dart';
+import '../../Widget/rate_driver_dialog.dart';
 import '../../Widget/widgets.dart';
 import '../support/ChatScreen.dart';
 import 'package:intl/intl.dart';
@@ -34,15 +35,23 @@ class BookingDetails extends StatefulWidget {
   State<BookingDetails> createState() => _BookingDetailsState();
 }
 
-class _BookingDetailsState extends State<BookingDetails> {
+class _BookingDetailsState extends State<BookingDetails> with SafeSetState {
   @override
   void initState() {
     super.initState();
     setMarker();
     getUserCurrentLocation();
-    fetchCancelReasons();
-    getReason();
     getuserdata();
+    // The driver may accept, start or finish the ride while this page is open.
+    _messages = FirebaseMessaging.onMessage.listen((_) => _reloadBooking());
+  }
+
+  StreamSubscription<RemoteMessage>? _messages;
+
+  @override
+  void dispose() {
+    _messages?.cancel();
+    super.dispose();
   }
 
   String? username;
@@ -76,9 +85,9 @@ class _BookingDetailsState extends State<BookingDetails> {
       bool error = getDta['status'];
       if (error == true) {
         setState(() {
+          mobile = getDta['data']['mobile'] ?? mobile;
           username = getDta['data']['username'] ?? mobile;
           useremail = getDta['data']['email'] ?? mobile;
-          mobile = getDta['data']['mobile'] ?? mobile;
           imagepath = getDta['data']['image_path'] ?? "";
           walletAmount = getDta['data']['wallet_amount'] ?? "";
           id = getDta['data']['city_id'] ?? "";
@@ -87,6 +96,8 @@ class _BookingDetailsState extends State<BookingDetails> {
       } else {
         setState(() => isloading = false);
       }
+    }).catchError((_) {
+      setState(() => isloading = false);
     });
   }
 
@@ -102,30 +113,42 @@ class _BookingDetailsState extends State<BookingDetails> {
   LatLng destination = LatLng(22.719568, 75.857727);
 
   Future<void> getUserCurrentLocation() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.deniedForever) {
-        return Future.error('Location Not Available');
-      }
-    }
-
-    Position position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
-    );
-
-    List<Placemark> placemark = await placemarkFromCoordinates(
-      position.latitude,
-      position.longitude,
-    );
-    if (mounted) {
+    // The map belongs to the booking: show its pickup point when it is known.
+    final pickupLat = _toDouble(widget.model?.latitude);
+    final pickupLong = _toDouble(widget.model?.longitude);
+    if (pickupLat != null && pickupLong != null) {
       setState(() {
-        currentAddres =
-            "${placemark[0].street}, ${placemark[0].subLocality}, ${placemark[0].locality}";
-        lat = position.latitude.toString();
-        long = position.longitude.toString();
+        lat = pickupLat.toString();
+        long = pickupLong.toString();
       });
+      return;
     }
+
+    final Position position;
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 15),
+      );
+    } catch (_) {
+      // No position available: show the map at the pickup point instead.
+      setState(() {
+        lat = (_toDouble(widget.model?.latitude) ?? destination.latitude)
+            .toString();
+        long = (_toDouble(widget.model?.longitude) ?? destination.longitude)
+            .toString();
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      lat = position.latitude.toString();
+      long = position.longitude.toString();
+    });
 
     final GoogleMapController mapController = await _controller.future;
     mapController.animateCamera(
@@ -150,96 +173,80 @@ class _BookingDetailsState extends State<BookingDetails> {
     }
   }
 
-  Future<void> cancellBooking() async {
-    setState(() => isLoading = true);
-    var param = {
-      'booking_id': widget.model?.uneaqueId.toString(),
-      'reason': selectedReason.toString()
-    };
+  double? _toDouble(String? value) => double.tryParse((value ?? '').trim());
 
-    apiBaseHelper.postAPICall(cancelBooking, param).then((getDta) {
-      bool error = getDta['status'];
-      if (error == true) {
-        setState(() => isLoading = false);
-        Navigator.push(
-            context, MaterialPageRoute(builder: (context) => HomeScr()));
-      } else {
-        setState(() => isLoading = false);
-      }
-    });
-  }
+  RideState get _ride =>
+      RideState(widget.model?.status, widget.model?.acceptReject,
+          cancelRide: widget.model?.cancelRide);
 
-  Future<List<ReasonModel>> fetchCancelReasons() async {
-    final response = await http.post(
-      Uri.parse('${baseUrl1}payment/cancel_ride_reason'),
-      body: {'type': 'user'},
-    );
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      if (data['status']) {
-        List reasons = data['data'];
-        return reasons.map((e) => ReasonModel.fromJson(e)).toList();
-      } else {
-        throw Exception('Failed to load reasons');
+  bool get _isClosed => _ride.isClosed;
+
+  /// Reads the booking again, so that the status and the buttons are right.
+  Future<void> _reloadBooking() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final reply = await apiBaseHelper.postAPICall(
+          getbookingurl, {'user_id': prefs.getString('userId').toString()});
+      if (reply['status'] != true) return;
+      final lists = BookingModel.fromJson(reply).data;
+      for (final booking in [
+        ...?lists?.upcomingbooking,
+        ...?lists?.pastbooking
+      ]) {
+        if (booking.uneaqueId == widget.model?.uneaqueId) {
+          setState(() => widget.model = booking);
+          return;
+        }
       }
-    } else {
-      throw Exception('Failed to connect to server');
+    } catch (_) {
+      // Keeps showing what is known.
     }
   }
 
-  String? selectedReason;
+  Future<List<String>> _cancelReasons() async {
+    final reply = await apiBaseHelper.postAPICall(cancelReason, {'type': 'user'});
+    if (reply['status'] != true) return [];
+    return {
+      for (final v in reply['data'])
+        (ReasonModel.fromJson(v).reason ?? '').trim()
+    }.where((reason) => reason.isNotEmpty).toList();
+  }
 
-  void showCancelReasonDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Select Cancel Reason'),
-          content: reasonList.isEmpty
-              ? const CircularProgressIndicator()
-              : DropdownButtonFormField<String>(
-                  isExpanded: true, // FIX: prevents dropdown overflow
-                  decoration: const InputDecoration(
-                    labelText: "Reason",
-                    border: OutlineInputBorder(),
-                  ),
-                  items: reasonList.map((ReasonModel reason) {
-                    return DropdownMenuItem<String>(
-                      value: reason.reason,
-                      child: Text(
-                        reason.reason.toString(),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    selectedReason = value;
-                  },
-                ),
-          actions: [
-            ElevatedButton(
-              style:
-                  ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-              child: const Text("YES", style: TextStyle(color: Colors.white)),
-              onPressed: () {
-                if (selectedReason != null) {
-                  cancellBooking();
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Please select a reason')));
-                }
-              },
-            ),
-            ElevatedButton(
-              style:
-                  ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-              child: const Text("NO", style: TextStyle(color: Colors.white)),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
+  Future<String?> _cancelOnServer(String reason) async {
+    final prefs = await SharedPreferences.getInstance();
+    final reply = await apiBaseHelper.postAPICall(cancelBooking, {
+      'booking_id': widget.model?.uneaqueId.toString(),
+      'user_id': prefs.getString('userId').toString(),
+      'reason': reason,
+    });
+    return reply['status'] == true ? null : reply['message'].toString();
+  }
+
+  Future<void> _cancelRide() async {
+    final result = await showCancelRideDialog(context,
+        loadReasons: _cancelReasons, cancel: _cancelOnServer);
+    if (!mounted) return;
+    if (result == true) {
+      setState(() {
+        widget.model?.status = 'Cancelled';
+        widget.model?.acceptReject = '4';
+      });
+      customSnackbar(context, 'Your ride has been cancelled');
+    }
+    // Also after a refusal or a lost connection: the ride may have changed.
+    await _reloadBooking();
+  }
+
+  Future<void> _rateDriver() async {
+    final saved = await showRateDriverDialog(
+      context,
+      bookingId: '${widget.model?.uneaqueId}',
+      driverId: '${widget.model?.driverId}',
+      driverName: widget.model?.driverName,
+      driverImage: widget.model?.driverImage,
     );
+    if (saved) setState(() => widget.model?.ratingGiven = true);
+    await _reloadBooking();
   }
 
   @override
@@ -278,17 +285,19 @@ class _BookingDetailsState extends State<BookingDetails> {
                         zoom: 13.5,
                       ),
                       markers: {
-                        Marker(
-                          visible: true,
-                          draggable: true,
-                          icon: sourceIcon ??
-                              BitmapDescriptor.defaultMarkerWithHue(90),
-                          markerId: const MarkerId("driverLocation"),
-                          position: LatLng(
-                            double.parse(widget.model?.driverLat ?? '0'),
-                            double.parse(widget.model?.driverLong ?? '0'),
+                        if (_toDouble(widget.model?.driverLat) != null &&
+                            _toDouble(widget.model?.driverLong) != null)
+                          Marker(
+                            visible: true,
+                            draggable: true,
+                            icon: sourceIcon ??
+                                BitmapDescriptor.defaultMarkerWithHue(90),
+                            markerId: const MarkerId("driverLocation"),
+                            position: LatLng(
+                              _toDouble(widget.model?.driverLat)!,
+                              _toDouble(widget.model?.driverLong)!,
+                            ),
                           ),
-                        ),
                         Marker(
                           visible: true,
                           draggable: true,
@@ -315,7 +324,9 @@ class _BookingDetailsState extends State<BookingDetails> {
                         ),
                       },
                       onMapCreated: (mapController) {
-                        _controller.complete(mapController);
+                        if (!_controller.isCompleted) {
+                          _controller.complete(mapController);
+                        }
                       },
                     ),
             ),
@@ -348,15 +359,11 @@ class _BookingDetailsState extends State<BookingDetails> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: _getStatusColor(widget.model?.status,
-                                  widget.model?.acceptReject ?? '0',
-                                  cancelRide: widget.model?.cancelRide),
+                              color: _ride.color,
                               borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
-                              _getStatusText(widget.model?.status,
-                                  widget.model?.acceptReject ?? '0',
-                                  cancelRide: widget.model?.cancelRide),
+                              _ride.text,
                               style: const TextStyle(color: Colors.white),
                             ),
                           ),
@@ -399,11 +406,11 @@ class _BookingDetailsState extends State<BookingDetails> {
                         children: [
                           const Icon(Icons.timer, size: 18),
                           const SizedBox(width: 8),
-                          Flexible(child: Text('${widget.model?.duration}')),
+                          Flexible(child: Text(widget.model?.duration ?? '')),
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              '${widget.model?.paymentMedia}',
+                              widget.model?.paymentMedia ?? '',
                               textAlign: TextAlign.end,
                             ),
                           ),
@@ -424,7 +431,7 @@ class _BookingDetailsState extends State<BookingDetails> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '${widget.model?.pickupAddress}',
+                              widget.model?.pickupAddress ?? '',
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14),
@@ -442,7 +449,7 @@ class _BookingDetailsState extends State<BookingDetails> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '${widget.model?.dropAddress}',
+                              widget.model?.dropAddress ?? '',
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14),
@@ -455,9 +462,22 @@ class _BookingDetailsState extends State<BookingDetails> {
                       const SizedBox(height: 5),
 
                       // Driver details
-                      if (widget.model?.driverName != null &&
-                          widget.model?.driverNumber != "")
+                      if ((widget.model?.driverName ?? '').isNotEmpty &&
+                          (widget.model?.driverNumber ?? '').isNotEmpty)
                         _buildDriverCard(context),
+
+                      if (_ride.canRate && widget.model?.ratingGiven == false)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _rateDriver,
+                              icon: const Icon(Icons.star_rounded),
+                              label: const Text('Rate Driver'),
+                            ),
+                          ),
+                        ),
 
                       const SizedBox(height: 5),
 
@@ -490,16 +510,19 @@ class _BookingDetailsState extends State<BookingDetails> {
           children: [
             const Text('Booking ID: ',
                 style: TextStyle(fontWeight: FontWeight.bold)),
-            Text(
-              '${widget.model?.uneaqueId}',
-              style: const TextStyle(
-                  color: Colors.green, fontWeight: FontWeight.bold),
+            Flexible(
+              child: Text(
+                widget.model?.uneaqueId ?? '',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: Colors.green, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
 
         // OTP badge (hide when complete)
-        if (widget.model?.status != "complete")
+        if (!_isClosed && (widget.model?.startOtp ?? '').isNotEmpty)
           Container(
             height: 30,
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -518,11 +541,10 @@ class _BookingDetailsState extends State<BookingDetails> {
             ),
           ),
 
-        // Cancel button (hide when complete or Processing)
-        if (widget.model?.status != "complete" &&
-            widget.model?.status != "Processing")
+        // Until the driver starts the ride
+        if (_ride.canCancel)
           InkWell(
-            onTap: () => showCancelReasonDialog(context),
+            onTap: _cancelRide,
             child: Container(
               height: 35,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -866,6 +888,7 @@ class _BookingDetailsState extends State<BookingDetails> {
                       '${widget.model?.driverNumber}',
                       overflow: TextOverflow.ellipsis,
                     ),
+                    DocumentsPendingLabel(widget.model?.driverIsVerified),
                     if (widget.model?.driverComment != null &&
                         widget.model!.driverComment!.isNotEmpty)
                       Text(
@@ -903,15 +926,15 @@ class _BookingDetailsState extends State<BookingDetails> {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.model?.status != "complete") ...[
+                  if (!_isClosed) ...[
                     _actionButton(
                       icon: Icons.call,
                       label: "Call",
                       onTap: () =>
-                          launch("tel://${widget.model?.driverNumber}"),
+                          launch("tel:${widget.model?.driverNumber}"),
                     ),
                   ],
-                  if (widget.model?.status != "complete") ...[
+                  if (!_isClosed) ...[
                     const SizedBox(height: 6),
                     _actionButton(
                       icon: Icons.chat,
@@ -923,14 +946,15 @@ class _BookingDetailsState extends State<BookingDetails> {
                         String contactKey =
                             'contact_id_${widget.model!.uneaqueId.toString()}';
                         String? savedContactId = prefs.getString(contactKey);
+                        if (!context.mounted) return;
                         await Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (context) => ChatScreen(
                               driverId: widget.model!.driverId.toString(),
                               userType: 'user',
-                              contactName: username.toString(),
-                              contactEmail: useremail.toString(),
+                              contactName: username ?? mobile ?? 'Customer',
+                              contactEmail: useremail ?? '',
                               bookingId: widget.model!.uneaqueId.toString(),
                               userId: userId.toString(),
                               contactId: savedContactId,
@@ -992,7 +1016,7 @@ class _BookingDetailsState extends State<BookingDetails> {
               child: Icon(Icons.directions_car, size: 40),
             ),
           ),
-          label: '${widget.model?.carModel}',
+          label: widget.model?.carModel ?? '',
         ),
         _vehicleItem(
           imageWidget: buildNetworkImage(
@@ -1006,7 +1030,7 @@ class _BookingDetailsState extends State<BookingDetails> {
               child: Icon(Icons.route, size: 40),
             ),
           ),
-          label: '${widget.model?.tripType}',
+          label: widget.model?.tripType ?? '',
         ),
         _vehicleItem(
           imageWidget: Image.asset(
@@ -1015,7 +1039,7 @@ class _BookingDetailsState extends State<BookingDetails> {
             width: 50,
             fit: BoxFit.contain,
           ),
-          label: '${widget.model?.manualType}',
+          label: widget.model?.manualType ?? '',
         ),
       ],
     );
@@ -1041,70 +1065,12 @@ class _BookingDetailsState extends State<BookingDetails> {
     );
   }
 
-  Color _getStatusColor(String? status, String acceptReject,
-      {String? cancelRide}) {
-    final s = (status ?? '').toLowerCase().trim();
-    if (s == 'processing') {
-      if (acceptReject == '1') return Colors.blue; // driver accepted
-      if (acceptReject == '6') return Colors.teal; // ride started
-      if (acceptReject == '2') return Colors.deepOrange; // driver rejected
-      return Colors.orange; // pending
-    }
-    if (s == 'accepted') return Colors.teal; // ride started
-    if (s == 'complete') return Colors.green; // completed
-    if (s == 'cancelled') {
-      if (cancelRide == '1' || acceptReject == '2')
-        return Colors.deepOrange; // rejected by driver
-      return Colors.red; // cancelled by user
-    }
-    return Colors.grey;
-  }
-
-  String _getStatusText(String? status, String acceptReject,
-      {String? cancelRide}) {
-    final s = (status ?? '').toLowerCase().trim();
-    if (s == 'processing') {
-      if (acceptReject == '1') return 'Accepted';
-      if (acceptReject == '6') return 'Started';
-      if (acceptReject == '2') return 'Rejected';
-      return 'Processing'; // '0', or default
-    }
-    if (s == 'accepted') return 'Started';
-    if (s == 'complete') return 'Completed';
-    if (s == 'cancelled') {
-      if (cancelRide == '1' || acceptReject == '2') return 'Rejected';
-      return 'Cancelled';
-    }
-    return 'Processing';
-  }
-
-  bool isLoading = false;
-  List<ReasonModel> reasonList = [];
-
-  Future<void> getReason() async {
-    setState(() => isLoading = true);
-    var param = {'type': 'user'};
-    apiBaseHelper.postAPICall(cancelReason, param).then((getDta) {
-      bool error = getDta['status'];
-      if (error == true) {
-        setState(() {
-          for (var v in getDta['data']) {
-            reasonList.add(ReasonModel.fromJson(v));
-          }
-          isLoading = false;
-        });
-      } else {
-        setState(() => isLoading = false);
-      }
-    });
-  }
-
   Future<void> setMarker() async {
-    sourceIcon = await bitmapFromNetworkImage(widget.model?.driverImage);
     destination = LatLng(
-      double.parse(widget.model?.dropLatitude ?? '22.719568'),
-      double.parse(widget.model?.dropLongitude ?? '75.857727'),
+      _toDouble(widget.model?.dropLatitude) ?? destination.latitude,
+      _toDouble(widget.model?.dropLongitude) ?? destination.longitude,
     );
+    sourceIcon = await bitmapFromNetworkImage(widget.model?.driverImage);
     if (mounted) setState(() {});
   }
 }

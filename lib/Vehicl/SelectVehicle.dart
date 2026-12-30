@@ -15,6 +15,8 @@ import '../Api services/api_services/apiBasehelper.dart';
 import '../Api services/api_services/apiConstants.dart';
 import '../Api services/api_services/apiStrings.dart';
 import '../Helper/Colors.dart';
+import '../Widget/sos_alert.dart';
+import '../Helper/extension.dart';
 import '../Helper/responsive.dart';
 import '../Helper/customeTost.dart';
 import '../Helper/loadingwidget.dart';
@@ -23,6 +25,8 @@ import '../Model/PromoCodeList.dart';
 import '../Model/VehicleModel.dart';
 import '../Model/sos_model.dart';
 import '../Widget/custom_app_button.dart';
+import '../Widget/promo_sheet.dart';
+import '../Widget/widgets.dart';
 
 class SelectVehicle extends StatefulWidget {
   String? cabId,
@@ -56,7 +60,7 @@ class SelectVehicle extends StatefulWidget {
   State<SelectVehicle> createState() => _SelectVehicleState();
 }
 
-class _SelectVehicleState extends State<SelectVehicle> {
+class _SelectVehicleState extends State<SelectVehicle> with SafeSetState {
   GoogleMapController? mapController;
 
   @override
@@ -65,8 +69,8 @@ class _SelectVehicleState extends State<SelectVehicle> {
     super.initState();
     lat = widget.pickupLat;
     long = widget.pickupLong;
-    destination = LatLng(double.parse(widget.dropLat ?? '22.719568'),
-        double.parse(widget.dropLng ?? '75.857727'));
+    destination = LatLng(double.tryParse(widget.dropLat ?? '') ?? 22.719568,
+        double.tryParse(widget.dropLng ?? '') ?? 75.857727);
     _razorpayy = Razorpay();
     _razorpayy!.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
     _razorpayy!.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
@@ -78,42 +82,80 @@ class _SelectVehicleState extends State<SelectVehicle> {
     getuserdata();
   }
 
+  @override
+  void dispose() {
+    _razorpayy?.clear();
+    timeCtr.dispose();
+    timeEndCtr.dispose();
+    super.dispose();
+  }
+
+  // The booking exactly as it was sent to the server for the payment order.
+  Map<String, dynamic>? _onlineBooking;
+  // Set once the online payment succeeded.
   String? transactionId;
   bool? isOutstation;
   String? tripType = '';
-  int? perKmCharge;
-  double? distanceKm;
+  num? perKmCharge;
+  num? distanceKm;
   double? distanceAmount;
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) {
+    // The server checks these three values with Razorpay before it books.
     transactionId = response.paymentId.toString();
+    _onlineBooking?['transaction_id'] = transactionId;
+    _onlineBooking?['signature'] = response.signature ?? '';
     confirmbooking();
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
-    Fluttertoast.showToast(msg: "Payment Cancel");
+    setState(() {
+      isLoading = false;
+    });
+    Fluttertoast.showToast(msg: "Payment was not completed");
   }
 
-  void _handleExternalWallet(ExternalWalletResponse response) {}
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    setState(() {
+      isLoading = false;
+    });
+  }
 
   Razorpay? _razorpayy;
 
-  int? pricerazorpayy;
-  void openCheckout(amount) async {
-    double res = double.parse(amount.toString());
-    pricerazorpayy = int.parse(res.toStringAsFixed(0)) * 100;
-    var options = {
-      'key': 'rzp_test_UUBtmcArqOLqIY',
-      'amount': "$pricerazorpayy",
-      'name': 'EcoRider',
-      'image': 'assets/images/Group 165.png',
-      'description': 'EcoRider',
-      'theme': {'color': '#F25019'}
-    };
+  /// The server creates the payment order, so it knows the customer, the
+  /// booking and the exact amount before any money is paid.
+  Future<void> payOnline() async {
+    setState(() {
+      isLoading = true;
+    });
     try {
-      _razorpayy?.open(options);
+      final booking = await _bookingParams();
+      final order =
+          await apiBaseHelper.postAPICall(createBookingOrderUrl, booking);
+      if (!mounted) return;
+      if (order['status'] != true) {
+        Fluttertoast.showToast(msg: order['message'].toString());
+        setState(() {
+          isLoading = false;
+        });
+        return;
+      }
+      booking['order_id'] = order['data']['order_id'].toString();
+      _onlineBooking = booking;
+      _razorpayy?.open({
+        'key': order['data']['key_id'],
+        'order_id': order['data']['order_id'],
+        'amount': order['data']['amount_paise'],
+        'name': 'EcoRider',
+        'description': 'EcoRider',
+        'theme': {'color': '#F25019'}
+      });
     } catch (e) {
-      debugPrint('Error: e');
+      setState(() {
+        isLoading = false;
+      });
+      Fluttertoast.showToast(msg: "Unable to open the payment page");
     }
   }
 
@@ -136,11 +178,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
   bool isLoading = false;
   var userId;
 
-  Future<void> confirmbooking() async {
-    setState(() {
-      isLoading = true;
-    });
-
+  Future<Map<String, dynamic>> _bookingParams() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     userId = prefs.getString('userId');
     String finalDistance = widget.distance.toString();
@@ -149,23 +187,10 @@ class _SelectVehicleState extends State<SelectVehicle> {
         double originalDistance = double.parse(widget.distance ?? '0');
         double doubledDistance = originalDistance * 2;
         finalDistance = doubledDistance.toStringAsFixed(2);
-        print("Booking with doubled distance: $finalDistance km");
       } catch (e) {
-        print("Error doubling distance: $e");
       }
     }
-    String finalDuration = totalHours.toString();
-    if (widget.cabId == '4') {
-      try {
-        double originalDuration = double.parse(totalHours ?? '0');
-        double doubledDuration = originalDuration * 2;
-        finalDuration = doubledDuration.toStringAsFixed(2);
-        print("Booking with doubled duration: $finalDuration hours");
-      } catch (e) {
-        print("Error doubling duration: $e");
-      }
-    }
-    var param = {
+    return {
       'user_id': userId.toString(),
       'trip_id': widget.cabId.toString(),
       'vehicle_id': selectVehicleId.toString(),
@@ -177,11 +202,12 @@ class _SelectVehicleState extends State<SelectVehicle> {
       'admin_commission': adminCommission.toString(),
       // 'total_hours': totalHours.toString(),
       'night_hours': nightHours.toString(),
-      'promo_discount': promoCode.toString(),
+      'promo_code': appliedCode ?? '',
+      'promo_discount': discount ?? '0',
       'per_hour_charge': perHourCharge.toString(),
       'night_charge_per_hour': nightChargePerHour.toString(),
       'base_amount': baseAmount.toString(),
-      'is_outstation': (isOutstation ?? false).toString(),
+      'is_outstation': isOutstation == true ? '1' : '0',
       // 'distance_km': (distanceKm ?? 0).toString(),
       'distance_km': finalDistance,
       'per_km_charge': (perKmCharge ?? 0).toString(),
@@ -210,24 +236,31 @@ class _SelectVehicleState extends State<SelectVehicle> {
       'manual_type': isOn == false ? "Auto" : "Manual",
       // 'duration_time': '',
       'payment_type': _paymentMethod.toString(),
-      "transaction_id": transactionId.toString(),
-      'latitude': widget.pickupLat, //lat.toString(),
-      'longitude': widget.pickupLong, //long.toString(),
+      "transaction_id": '',
+      'latitude': widget.pickupLat ?? '', //lat.toString(),
+      'longitude': widget.pickupLong ?? '', //long.toString(),
       'day_hours': (chargeList?.dayHours ?? 0).toString(),
       'day_amount': (chargeList?.dayAmount ?? 0).toString(),
       'use_wallet': _paymentMethod == 'Wallet' ? '1' : '0',
     };
-    print("add bookingGGGGGGGGGGGGGGGG parar $param");
+  }
+
+  Future<void> confirmbooking() async {
+    setState(() {
+      isLoading = true;
+    });
+    // A paid booking is repeated unchanged: the payment belongs to it.
+    final param =
+        transactionId != null ? _onlineBooking! : await _bookingParams();
     apiBaseHelper.postAPICall(bookindurl, param).then(
       (getDta) {
         bool error = getDta['status'];
-        String msg = getDta['message'];
+        String msg = getDta['message'].toString();
+        if (!mounted) return;
         if (error == true) {
+          customSnackbar(context, msg.toString());
           setState(() {
-            customSnackbar(context, msg.toString());
-            setState(() {
-              isLoading = false;
-            });
+            isLoading = false;
           });
           Navigator.pushReplacement(
             context,
@@ -239,44 +272,58 @@ class _SelectVehicleState extends State<SelectVehicle> {
           customSnackbar(context, msg.toString());
           setState(() {
             isLoading = false;
+            if (getDta['payment_pending'] != true) {
+              // The server refused this payment, it cannot be used again.
+              transactionId = null;
+              _onlineBooking = null;
+            }
           });
         }
       },
-    );
+    ).catchError((e) {
+      customSnackbar(context, e.toString());
+      setState(() {
+        isLoading = false;
+      });
+    });
   }
 
+  bool vehicleLoading = false;
   List<VehcileData> vehcileList = [];
   Future<void> getVehicle() async {
+    final bool requestedGear = isOn;
     setState(() {
-      isLoading = true;
+      vehicleLoading = true;
+      vehcileList = [];
+      selectVehicleId = null;
+      selectedIndex = 0;
     });
     var param = {
       'cab_id': widget.cabId.toString(),
       'type': isOn == false ? "Auto" : "Manual",
     };
-    print("casvgfdddddddddddvb id is $param");
     apiBaseHelper.postAPICall(getVehicleurl, param).then(
       (getDta) {
+        // The gear type was changed again while this request was running.
+        if (requestedGear != isOn) return;
         bool error = getDta['status'];
-        String msg = getDta['message'];
-        if (error == true) {
-          setState(() {
+        setState(() {
+          if (error == true) {
             vehcileList = VehicleModel.fromJson(getDta).data ?? [];
 
             selectVehicleId =
                 vehcileList.isNotEmpty ? vehcileList.first.id : null;
-
-            setState(() {
-              isLoading = false;
-            });
-          });
-        } else {
-          setState(() {
-            isLoading = false;
-          });
-        }
+          }
+          vehicleLoading = false;
+        });
       },
-    );
+    ).catchError((e) {
+      if (requestedGear != isOn) return;
+      setState(() {
+        vehicleLoading = false;
+      });
+      Fluttertoast.showToast(msg: e.toString());
+    });
   }
 
   //
@@ -298,16 +345,15 @@ class _SelectVehicleState extends State<SelectVehicle> {
     var param = {
       'user_id': userId.toString(),
     };
-    print("herer data ${param}");
     apiBaseHelper.postAPICall(getprofileurl, param).then(
       (getDta) {
         bool error = getDta['status'];
         String msg = getDta['message'];
         if (error == true) {
           setState(() {
+            mobile = getDta['data']['mobile'] ?? mobile;
             name = getDta['data']['username'] ?? mobile;
             email = getDta['data']['email'] ?? mobile;
-            mobile = getDta['data']['mobile'] ?? mobile;
             imagepath = getDta['data']['image_path'] ?? "";
             walletAmount = getDta['data']['wallet_amount'] ?? "";
             id = getDta['data']['city_id'] ?? mobile;
@@ -322,7 +368,11 @@ class _SelectVehicleState extends State<SelectVehicle> {
           });
         }
       },
-    );
+    ).catchError((_) {
+      setState(() {
+        isloading = false;
+      });
+    });
   }
 
   String? selectVehicleId;
@@ -340,7 +390,8 @@ class _SelectVehicleState extends State<SelectVehicle> {
       nightCharge,
       totalAmount;
   ChargeData? chargeList;
-  Future<void> getCharges() async {
+  /// Loads the charges for the chosen vehicle and time; false when it failed.
+  Future<bool> getCharges() async {
     setState(() {
       isLoading = true;
     });
@@ -350,10 +401,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
         double originalDistance = double.parse(widget.distance ?? '0');
         double doubledDistance = originalDistance * 2;
         finalDistance = doubledDistance.toStringAsFixed(2);
-        print(
-            "Cab ID 4: Distance doubled from ${widget.distance} to $finalDistance km");
       } catch (e) {
-        print("Error doubling distance: $e");
       }
     }
     var param = {
@@ -369,126 +417,131 @@ class _SelectVehicleState extends State<SelectVehicle> {
       'car_model_id': selectVehicleId.toString(),
       'type': isOn == false ? "Auto" : "Manual",
     };
-    print("cabchafdsgdsgsdrge____________ $param");
-    apiBaseHelper.postAPICall(getChargeurl, param).then(
-      (getDta) {
-        bool error = getDta['status'];
-        String msg = getDta['message'];
-        if (error == true) {
-          setState(() {
-            chargeList = GetChargeModel.fromJson(getDta).data;
-            totalHours = getDta['data']['total_hours'].toString();
-            totalHoursFormatted =
-                getDta['data']['total_hours_formatted']?.toString();
-            gstAmount = getDta['data']['gst_amount'].toString();
-            reportingTime = getDta['data']['reporting_time'].toString();
-            adminCommissionAmount =
-                getDta['data']['admin_commission_amount'].toString();
-            adminCommission = getDta['data']['admin_commission'].toString();
-            nightHours = getDta['data']['night_hours'].toString();
-            perHourCharge = getDta['data']['per_hour_charge'].toString();
-            nightChargePerHour =
-                getDta['data']['night_charge_per_hour'].toString();
-            baseAmount = getDta['data']['base_amount'].toString();
-            isOutstation = getDta['data']['is_outstation'];
-            perKmCharge = getDta['data']['per_km_charge'];
-            tripType = getDta['data']['trip_type'].toString();
-            distanceAmount =
-                (getDta['data']['distance_amount'] ?? 0).toDouble();
-            distanceKm = getDta['data']['distance_km'];
-            nightCharge = getDta['data']['night_charge'].toString();
-            finalAmt = double.parse(getDta['data']['total_amount'].toString());
-            if (widget.cabId == '4') {
-              print("Duration (Original): $totalHours hours");
-              print(
-                  "Duration (Displayed): ${formatDuration(totalHours, isOutstationRound: true)}");
-            } else {
-              print("Duration: ${formatDuration(totalHours)}");
-            }
-            print(
-                "total $totalHours night $nightHours perhour $perHourCharge nightcharge $nightChargePerHour fsds $baseAmount sa $nightCharge aads $finalAmt");
-            setState(() {
-              isLoading = false;
-            });
-          });
-        } else {
-          setState(() {
-            isLoading = false;
-          });
-        }
-      },
-    );
+    try {
+      final getDta = await apiBaseHelper.postAPICall(getChargeurl, param);
+      if (getDta['status'] != true) {
+        Fluttertoast.showToast(msg: getDta['message'].toString());
+        return false;
+      }
+      setState(() {
+        chargeList = GetChargeModel.fromJson(getDta).data;
+        totalHours = getDta['data']['total_hours'].toString();
+        totalHoursFormatted =
+            getDta['data']['total_hours_formatted']?.toString();
+        gstAmount = getDta['data']['gst_amount'].toString();
+        reportingTime = getDta['data']['reporting_time'].toString();
+        adminCommissionAmount =
+            getDta['data']['admin_commission_amount'].toString();
+        adminCommission = getDta['data']['admin_commission'].toString();
+        nightHours = getDta['data']['night_hours'].toString();
+        perHourCharge = getDta['data']['per_hour_charge'].toString();
+        nightChargePerHour =
+            getDta['data']['night_charge_per_hour'].toString();
+        baseAmount = getDta['data']['base_amount'].toString();
+        isOutstation = getDta['data']['is_outstation'];
+        perKmCharge = chargeList?.perKmCharge;
+        tripType = getDta['data']['trip_type']?.toString() ?? '';
+        distanceAmount =
+            double.tryParse('${getDta['data']['distance_amount']}') ?? 0;
+        distanceKm = chargeList?.distanceKm;
+        nightCharge = getDta['data']['night_charge'].toString();
+        finalAmt = double.parse(getDta['data']['total_amount'].toString());
+        discount = null;
+        appliedCode = null;
+      });
+      return true;
+    } catch (_) {
+      Fluttertoast.showToast(
+          msg: 'Unable to get the charges. Please try again.');
+      return false;
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
+    }
   }
 
-  PromoData? selectedPromo;
-  String? promoCode;
+  /// The code whose discount is in [finalAmt]; null without a promo code.
+  String? appliedCode;
 
   List<PromoData> promoList = [];
+
+  void removePromo() {
+    setState(() {
+      appliedCode = null;
+      discount = null;
+      finalAmt = double.tryParse('${chargeList?.totalAmount}') ?? finalAmt;
+    });
+  }
+
+  Future<void> choosePromo() async {
+    final promo = await showPromoSheet(context, promoList,
+        double.tryParse('${chargeList?.totalAmount}') ?? 0);
+    if (promo != null) applyCode(promo.promocode, chargeList?.totalAmount);
+  }
 
   Future<void> getPromoList() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     var userId = prefs.getString('userId');
-    setState(() {
-      isLoading = true;
-    });
-    var param = {'user_id': '7'};
-    print("get promo $param");
+    var param = {'user_id': userId.toString()};
     apiBaseHelper.postAPICall(getPromo, param).then(
       (getDta) {
         bool error = getDta['status'];
-        String msg = getDta['message'];
         if (error == true) {
           setState(() {
             promoList = PromoCodeListModel.fromJson(getDta).data ?? [];
-            setState(() {
-              isLoading = false;
-            });
-          });
-        } else {
-          setState(() {
-            isLoading = false;
           });
         }
       },
-    );
+    ).catchError((_) {
+      // Booking works without promo codes.
+    });
   }
 
   String? discount;
   double? finalAmt;
 
   Future<void> applyCode(String? promoCode, amount) async {
+    if (isLoading) return;
     setState(() {
       isLoading = true;
     });
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     var param = {
       'promo_code': promoCode.toString(),
+      'user_id': prefs.getString('userId').toString(),
       'final_total': amount.toString()
     };
-    print("get promo $param");
     apiBaseHelper.postAPICall(applyPromoCode, param).then(
       (getDta) {
         bool error = getDta['status'];
-        String msg = getDta['message'];
+        String msg = getDta['message'].toString();
         if (error == true) {
           setState(() {
-            promoList = PromoCodeListModel.fromJson(getDta).data ?? [];
+            // Used up only when the booking is saved, so it can be removed.
+            appliedCode = promoCode;
             discount = getDta['discount'].toString();
 
-            finalAmt = (chargeList?.totalAmount ?? 0) -
-                (double.tryParse(discount.toString()) ?? 0.0);
+            final double total =
+                (double.tryParse('${chargeList?.totalAmount}') ?? 0) -
+                    (double.tryParse(discount.toString()) ?? 0.0);
+            finalAmt = double.parse(total.toStringAsFixed(2));
 
-            print("=======ddddddd========$finalAmt===========");
             isLoading = false;
           });
-
-          Fluttertoast.showToast(msg: msg);
         } else {
           setState(() {
             isLoading = false;
           });
         }
+        Fluttertoast.showToast(msg: msg);
       },
-    );
+    ).catchError((e) {
+      setState(() {
+        isLoading = false;
+      });
+      Fluttertoast.showToast(msg: e.toString());
+    });
   }
 
   int selectedIndex = 0;
@@ -535,8 +588,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
         lat = position.latitude.toString();
         long = position.longitude.toString();
 
-        print('Latitude============= $lat');
-        print('Longitude************* $long');
       });
     }
 
@@ -583,7 +634,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
 
     if (date != null) {
       if (selectedEndDate != null && date.isAfter(selectedEndDate!)) {
-        Fluttertoast.showToast(msg: 'Start date should be less then end date');
+        Fluttertoast.showToast(msg: 'Start date should be earlier than end date');
       } else {
         setState(() {
           selectedDate = date;
@@ -623,7 +674,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
     if (date != null) {
       if (selectedDate != null && date.isBefore(selectedDate!)) {
         Fluttertoast.showToast(
-            msg: 'End date should be grater then start date');
+            msg: 'End date should be later than start date');
       } else {
         setState(() {
           selectedEndDate = date;
@@ -646,7 +697,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
       double hours = double.parse(totalHours);
       if (isOutstationRound) {
         hours = hours * 2;
-        print("🔄 Duration doubled: $hours hours");
       }
 
       // Separate whole hours and decimal part
@@ -681,6 +731,9 @@ class _SelectVehicleState extends State<SelectVehicle> {
               onPrimary: Colors.white,
               surface: Colors.white,
               onSurface: Colors.black,
+              // selected AM/PM
+              tertiaryContainer: AppColors.primary,
+              onTertiaryContainer: Colors.white,
             ),
             dialogBackgroundColor: Colors.white,
           ),
@@ -694,7 +747,9 @@ class _SelectVehicleState extends State<SelectVehicle> {
   String formatTimeOfDay(TimeOfDay time) {
     final now = DateTime.now();
     final dt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
-    final format = DateFormat.jm();
+    // Always 12-hour text: the estimate and the API read it back as "h:mm a",
+    // also on phones that are set to the 24-hour clock.
+    final format = DateFormat('h:mm a');
     return format.format(dt);
   }
 
@@ -721,7 +776,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
           ),
           actions: [
             TextButton(
-              onPressed: () {},
+              onPressed: () => Navigator.pop(context, tempDuration),
               child: const Text("OK"),
             ),
           ],
@@ -760,12 +815,17 @@ class _SelectVehicleState extends State<SelectVehicle> {
           ),
           const SizedBox(height: 12),
           // Horizontal scrollable vehicle cards
-          vehcileList.isEmpty
+          vehicleLoading
+              ? SizedBox(
+                  height: 120,
+                  child: Center(child: LoadingWidget2(context)),
+                )
+              : vehcileList.isEmpty
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.symmetric(vertical: 30),
                     child: Text(
-                      "No Data Available",
+                      "No Vehicle Available",
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -811,8 +871,9 @@ class _SelectVehicleState extends State<SelectVehicle> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                option.carModel.toString(),
+                                option.carModel ?? '',
                                 textAlign: TextAlign.center,
+                                maxLines: 2,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: isSelected
@@ -900,6 +961,12 @@ class _SelectVehicleState extends State<SelectVehicle> {
           // Schedule button - full width
           InkWell(
             onTap: () {
+              if (selectVehicleId == null) {
+                if (!vehicleLoading) {
+                  Fluttertoast.showToast(msg: 'Please select a vehicle');
+                }
+                return;
+              }
               setState(() {
                 currentContainer = 1;
               });
@@ -933,14 +1000,11 @@ class _SelectVehicleState extends State<SelectVehicle> {
 
   String getCityName(String address) {
     if (address.isEmpty) {
-      debugPrint(" Empty address received");
       return '';
     }
 
     String normalized = address.toLowerCase().trim();
 
-    debugPrint("\ngetCityName() called");
-    debugPrint("   Original: $address");
 
     // Remove all Indian states
     List<String> states = [
@@ -993,7 +1057,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
     normalized = normalized.replaceAll(RegExp(r'^,+|,+$'), '');
     normalized = normalized.trim();
 
-    debugPrint("   Cleaned: '$normalized'");
 
     // Split by comma
     List<String> parts = normalized
@@ -1002,7 +1065,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
         .where((p) => p.isNotEmpty)
         .toList();
 
-    debugPrint("   Parts: $parts");
     Map<String, String> metroAreaMapping = {
       'rajarhat': 'kolkata',
       'newtown': 'kolkata',
@@ -1033,16 +1095,11 @@ class _SelectVehicleState extends State<SelectVehicle> {
     };
     for (String part in parts) {
       String cleanPart = part.trim().toLowerCase();
-      debugPrint("   Checking part: '$cleanPart'");
       if (metroAreaMapping.containsKey(cleanPart)) {
-        debugPrint(
-            "   ✅ MATCH FOUND: '$cleanPart' → '${metroAreaMapping[cleanPart]}'");
         return metroAreaMapping[cleanPart]!;
       }
       for (String key in metroAreaMapping.keys) {
         if (cleanPart.contains(key)) {
-          debugPrint(
-              "   ✅ PARTIAL MATCH: '$cleanPart' contains '$key' → '${metroAreaMapping[key]}'");
           return metroAreaMapping[key]!;
         }
       }
@@ -1059,7 +1116,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
         'bhopal'
       ];
       if (majorCities.contains(cleanPart)) {
-        debugPrint("   ✅ DIRECT CITY: '$cleanPart'");
         return cleanPart;
       }
     }
@@ -1097,16 +1153,13 @@ class _SelectVehicleState extends State<SelectVehicle> {
       return true;
     }).toList();
 
-    debugPrint("Valid parts after filtering: $validParts");
 
     if (validParts.isNotEmpty) {
       String result = validParts.last.trim().toLowerCase();
-      debugPrint("FALLBACK: Using last valid part: '$result'\n");
       return result;
     }
 
     String fallback = parts.isNotEmpty ? parts.first.trim().toLowerCase() : '';
-    debugPrint("ULTIMATE FALLBACK: '$fallback'\n");
     return fallback;
   }
 
@@ -1177,12 +1230,13 @@ class _SelectVehicleState extends State<SelectVehicle> {
               Expanded(
                 child: InkWell(
                 onTap: () async {
+                  if (selectedDate == null) {
+                    Fluttertoast.showToast(msg: 'Select start date first');
+                    return;
+                  }
                   TimeOfDay? pickedtime = await pickTime(context, selectedTime);
+                  if (!mounted) return;
                   if (pickedtime != null) {
-                    if (selectedDate == null) {
-                      Fluttertoast.showToast(msg: 'Select start date first');
-                      return;
-                    }
                     final now = DateTime.now();
                     final selectedStartDate = DateTime(
                       selectedDate!.year,
@@ -1203,7 +1257,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
                     }
                     setState(() {
                       selectedTime = pickedtime;
-                      timeCtr.text = pickedtime.format(context).toString();
+                      timeCtr.text = formatTimeOfDay(pickedtime);
                       if (selectedEndTime != null &&
                           selectedEndDate == selectedDate) {
                         final endDateTime = DateTime(
@@ -1298,15 +1352,15 @@ class _SelectVehicleState extends State<SelectVehicle> {
                         msg: 'Please select start time first');
                     return;
                   }
+                  if (selectedEndDate == null) {
+                    Fluttertoast.showToast(msg: 'Select end date first');
+                    return;
+                  }
 
                   TimeOfDay? pickedtime =
                       await pickTime(context, selectedEndTime);
+                  if (!mounted) return;
                   if (pickedtime != null) {
-                    if (selectedEndDate == null) {
-                      Fluttertoast.showToast(msg: 'Select end date first');
-                      return;
-                    }
-
                     final startDateTime = DateTime(
                       selectedDate!.year,
                       selectedDate!.month,
@@ -1324,14 +1378,14 @@ class _SelectVehicleState extends State<SelectVehicle> {
                     );
                     if (selectedEndDate == selectedDate &&
                         endDateTime.isBefore(startDateTime)) {
-                      Fluttertoast.showToast(msg: 'Need To Change Date');
+                      Fluttertoast.showToast(msg: 'End time should be later than start time');
                       return;
                     }
                     setState(() {
                       selectedEndTime = pickedtime;
-                      timeEndCtr.text = pickedtime.format(context).toString();
-                      getCharges();
+                      timeEndCtr.text = formatTimeOfDay(pickedtime);
                     });
+                    getCharges();
                   }
                 },
                 child: Text(
@@ -1371,7 +1425,8 @@ class _SelectVehicleState extends State<SelectVehicle> {
           ),
           const SizedBox(height: 20),
           InkWell(
-            onTap: () {
+            onTap: () async {
+              if (isLoading) return;
               if (selectedDate == null ||
                   selectedEndDate == null ||
                   timeCtr.text.isEmpty ||
@@ -1387,14 +1442,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
                   "${DateFormat("yyyy-MM-dd").format(selectedEndDate!)} ${timeEndCtr.text}",
                 );
                 Duration diff = endDateTime.difference(startDateTime);
-                debugPrint("\n" + "=" * 80);
-                debugPrint(" CITY COMPARISON DEBUG");
-                debugPrint("=" * 80);
-                debugPrint("widget.pickCity: '${widget.pickCity}'");
-                debugPrint("widget.dropCity: '${widget.dropCity}'");
-                debugPrint("widget.pickAddress: '${widget.pickAddress}'");
-                debugPrint("widget.dropAddress: '${widget.dropAddress}'");
-                debugPrint("-" * 80);
                 bool isSameCity = false;
                 String pickCity = '';
                 String dropCity = '';
@@ -1453,13 +1500,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
                     widget.dropCity!.isNotEmpty) {
                   pickCity = normalizeCityName(widget.pickCity!);
                   dropCity = normalizeCityName(widget.dropCity!);
-                  debugPrint(
-                      "Method 1: Using Direct City Names (with normalization)");
-                  debugPrint("   Original Pick City: '${widget.pickCity}'");
-                  debugPrint("   Normalized Pick City: '$pickCity'");
-                  debugPrint("   Original Drop City: '${widget.dropCity}'");
-                  debugPrint("   Normalized Drop City: '$dropCity'");
-                  debugPrint("   Are they equal? ${pickCity == dropCity}");
                   isSameCity = pickCity == dropCity;
                 }
                 // Priority 2: Extract from addresses
@@ -1467,31 +1507,18 @@ class _SelectVehicleState extends State<SelectVehicle> {
                     widget.dropAddress != null &&
                     widget.pickAddress!.isNotEmpty &&
                     widget.dropAddress!.isNotEmpty) {
-                  debugPrint("Method 2: Extracting from Full Addresses");
 
                   pickCity = getCityName(widget.pickAddress!);
                   dropCity = getCityName(widget.dropAddress!);
 
-                  debugPrint("-" * 80);
-                  debugPrint("   Extracted Pick City: '$pickCity'");
-                  debugPrint("   Extracted Drop City: '$dropCity'");
-                  debugPrint("   Are they equal? ${pickCity == dropCity}");
 
                   isSameCity = pickCity == dropCity;
                 } else {
-                  debugPrint(" No city data available!");
                 }
 
-                debugPrint("=" * 80);
-                debugPrint("FINAL RESULT:");
-                debugPrint("   Same City? $isSameCity");
-                debugPrint("   Booking Duration: ${diff.inHours} hours");
 
                 int minHours = isSameCity ? 3 : 5;
 
-                debugPrint("   Minimum Required: $minHours hours");
-                debugPrint("   Will Pass? ${diff.inHours >= minHours}");
-                debugPrint("=" * 80 + "\n");
 
                 if (diff.inHours < minHours) {
                   Fluttertoast.showToast(
@@ -1502,13 +1529,11 @@ class _SelectVehicleState extends State<SelectVehicle> {
                   return;
                 }
 
-                getCharges();
+                if (!await getCharges()) return;
                 setState(() {
                   currentContainer = 2;
                 });
-              } catch (e, stackTrace) {
-                debugPrint("ERROR: $e");
-                debugPrint("Stack Trace: $stackTrace");
+              } catch (e) {
                 Fluttertoast.showToast(msg: "Invalid time format");
               }
             },
@@ -1519,14 +1544,23 @@ class _SelectVehicleState extends State<SelectVehicle> {
                 borderRadius: BorderRadius.circular(10),
                 color: AppColors.primary,
               ),
-              child: const Center(
-                child: Text(
-                  'Get Estimate',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+              child: Center(
+                child: isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.5,
+                        ),
+                      )
+                    : const Text(
+                        'Get Estimate',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
           ),
@@ -1607,75 +1641,40 @@ class _SelectVehicleState extends State<SelectVehicle> {
             ),
             const SizedBox(height: 10),
             promoList.isNotEmpty
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "Have Promocode:",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: AppColors.primary),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.local_offer_outlined,
+                            color: AppColors.primary, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            appliedCode == null
+                                ? 'Have a promo code?'
+                                : '$appliedCode applied',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: DropdownButtonFormField<PromoData>(
-                              value: selectedPromo,
-                              isExpanded: true,
-                              hint: const Text("Select PromoCode"),
-                              items: promoList.map((promo) {
-                                return DropdownMenuItem<PromoData>(
-                                  value: promo,
-                                  child: Text(
-                                      "${promo.promocode ?? ''} (${promo.type ?? ''})"),
-                                );
-                              }).toList(),
-                              onChanged: (PromoData? newValue) {
-                                setState(() {
-                                  selectedPromo = newValue;
-
-                                  promoCode =
-                                      selectedPromo?.promocode.toString();
-                                  print("asdadasd ${promoCode}");
-                                });
-                              },
-                              decoration: InputDecoration(
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 10),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton(
-                              onPressed: selectedPromo != null
-                                  ? () {
-                                      applyCode(selectedPromo?.promocode,
-                                          selectedPromo?.amount);
-                                    }
-                                  : null,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 18),
-                              ),
-                              child: const Text(
-                                "Apply",
-                                style: TextStyle(
-                                    fontSize: 14, color: Colors.white),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        TextButton(
+                          // A paid booking is repeated unchanged.
+                          onPressed: isLoading || transactionId != null
+                              ? null
+                              : appliedCode == null
+                                  ? choosePromo
+                                  : removePromo,
+                          child: Text(
+                              appliedCode == null ? 'View offers' : 'Remove'),
+                        ),
+                      ],
+                    ),
                   )
                 : const SizedBox.shrink(),
 
@@ -1741,7 +1740,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 Text(
-                  '₹ ${finalAmt.toString()}',
+                  '₹ ${(finalAmt ?? 0).toStringAsFixed(2)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 15),
                 ),
@@ -1750,7 +1749,35 @@ class _SelectVehicleState extends State<SelectVehicle> {
             const SizedBox(height: 12),
             _buildPaymentMethodSection(),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            // No driver is chosen yet at this point, a driver accepts later
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade800),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline,
+                      size: 20, color: Colors.brown.shade800),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Please note: some drivers are marked '
+                      '"$documentsPendingText". If such a driver accepts your '
+                      'ride, you will see this label in your booking details.',
+                      style:
+                          TextStyle(fontSize: 13, color: Colors.brown.shade800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
@@ -1760,6 +1787,14 @@ class _SelectVehicleState extends State<SelectVehicle> {
                 minimumSize: const Size(double.infinity, 48),
               ),
               onPressed: () {
+                if (isLoading || finalAmt == null) return;
+                if (transactionId != null) {
+                  // Already paid online but the booking request failed: only
+                  // the booking is repeated, not the payment.
+                  _paymentMethod = 'Razorpay';
+                  confirmbooking();
+                  return;
+                }
                 if (_paymentMethod == 'Wallet') {
                   final double balance =
                       double.tryParse(walletAmount ?? '0') ?? 0;
@@ -1772,11 +1807,11 @@ class _SelectVehicleState extends State<SelectVehicle> {
                     );
                     return;
                   }
-                  if (!isLoading) confirmbooking();
+                  confirmbooking();
                 } else if (_paymentMethod == 'Cash') {
-                  if (!isLoading) confirmbooking();
+                  confirmbooking();
                 } else {
-                  openCheckout(finalAmt.toString());
+                  payOnline();
                 }
               },
               child: CustomButton(
@@ -1790,9 +1825,10 @@ class _SelectVehicleState extends State<SelectVehicle> {
   }
 
   String _confirmButtonLabel() {
+    if (transactionId != null) return 'Confirm Booking';
     switch (_paymentMethod) {
       case 'Razorpay':
-        return 'Pay ₹ ${finalAmt ?? 0}';
+        return 'Pay ₹ ${(finalAmt ?? 0).toStringAsFixed(2)}';
       case 'Wallet':
         return 'Pay with Wallet';
       default:
@@ -1875,8 +1911,8 @@ class _SelectVehicleState extends State<SelectVehicle> {
                 Expanded(
                   child: Text(
                     insufficientWallet
-                        ? 'Insufficient balance. Add ₹ ${(total - balance).toStringAsFixed(0)} more.'
-                        : '₹ ${balance.toStringAsFixed(0)} will be deducted from wallet.',
+                        ? 'Insufficient balance. Add ₹ ${(total - balance).toStringAsFixed(2)} more.'
+                        : '₹ ${total.toStringAsFixed(2)} will be deducted from wallet.',
                     style: TextStyle(
                       fontSize: Responsive.fontSize(context, 12),
                       fontWeight: FontWeight.w600,
@@ -2005,13 +2041,14 @@ class _SelectVehicleState extends State<SelectVehicle> {
             flex: 3,
             child: Text(
               title,
-              maxLines: 2,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(width: 8),
-          Flexible(
+          Expanded(
+            flex: 2,
             child: Text(
               amount,
               maxLines: 1,
@@ -2028,7 +2065,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
     return Row(
       children: [
         Expanded(
-          flex: 3,
+          flex: 2,
           child: Text(
             label,
             maxLines: 2,
@@ -2037,7 +2074,8 @@ class _SelectVehicleState extends State<SelectVehicle> {
           ),
         ),
         const SizedBox(width: 8),
-        Flexible(
+        Expanded(
+          flex: 3,
           child: Text(
             value,
             maxLines: 1,
@@ -2137,7 +2175,9 @@ class _SelectVehicleState extends State<SelectVehicle> {
                         ),
                       },
                       onMapCreated: (mapController) {
-                        _controller.complete(mapController);
+                        if (!_controller.isCompleted) {
+                          _controller.complete(mapController);
+                        }
                       },
                     ),
             ),
@@ -2187,16 +2227,13 @@ class _SelectVehicleState extends State<SelectVehicle> {
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print(responseBody);
 
         Map<String, dynamic> jsonData = json.decode(responseBody);
         return SosModel.fromJson(jsonData);
       } else {
-        print(response.reasonPhrase);
         return null;
       }
     } catch (e) {
-      print('Error: $e');
       return null;
     }
   }
@@ -2209,9 +2246,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
     );
 
     try {
-      if (await canLaunchUrl(launchUri)) {
-        await launchUrl(launchUri);
-      } else {
+      if (!await launchUrl(launchUri)) {
         Fluttertoast.showToast(
           msg: 'Could not launch $phoneNumber',
           backgroundColor: Colors.red,
@@ -2219,7 +2254,6 @@ class _SelectVehicleState extends State<SelectVehicle> {
         );
       }
     } catch (e) {
-      print('Error launching dialer: $e');
       Fluttertoast.showToast(
         msg: 'Error opening dialer',
         backgroundColor: Colors.red,
@@ -2244,6 +2278,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
 
     // Fetch emergency numbers
     SosModel? sosModel = await fetchEmergencyNumbers();
+    if (!context.mounted) return;
 
     // Close loading dialog
     Navigator.pop(context);
@@ -2279,20 +2314,26 @@ class _SelectVehicleState extends State<SelectVehicle> {
                         size: 30,
                       ),
                       SizedBox(width: 10),
-                      Text(
-                        'Emergency Numbers',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.red.shade900,
+                      Expanded(
+                        child: Text(
+                          'Emergency Numbers',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.red.shade900,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   SizedBox(height: 20),
 
+                  const SosAlertButton(),
+
+                  SizedBox(height: 15),
+
                   // Police Number
-                  if (sosModel.data!.policeNumber != null)
+                  if ((sosModel.data!.policeNumber ?? '').isNotEmpty)
                     _buildEmergencyCard(
                       context,
                       'Police',
@@ -2304,7 +2345,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
                   SizedBox(height: 15),
 
                   // Ambulance Number
-                  if (sosModel.data!.ambulanceNumber != null)
+                  if ((sosModel.data!.ambulanceNumber ?? '').isNotEmpty)
                     _buildEmergencyCard(
                       context,
                       'Ambulance',
@@ -2316,7 +2357,7 @@ class _SelectVehicleState extends State<SelectVehicle> {
                   SizedBox(height: 15),
 
                   // Fire Number
-                  if (sosModel.data!.fireNumber != null)
+                  if ((sosModel.data!.fireNumber ?? '').isNotEmpty)
                     _buildEmergencyCard(
                       context,
                       'Fire',
@@ -2373,9 +2414,16 @@ class _SelectVehicleState extends State<SelectVehicle> {
         context: context,
         builder: (BuildContext context) {
           return AlertDialog(
-            title: Text('Error'),
-            content:
-                Text('Unable to fetch emergency numbers. Please try again.'),
+            title: Text('Emergency'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: const [
+                Text(
+                    'Unable to fetch emergency numbers. Call your local emergency number, or send an alert.'),
+                SizedBox(height: 15),
+                SosAlertButton(),
+              ],
+            ),
             actions: [
               TextButton(
                 onPressed: () {

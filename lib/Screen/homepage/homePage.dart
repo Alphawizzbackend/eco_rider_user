@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:eco_rider_user/Vehicl/SelectVehicle.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -16,7 +17,10 @@ import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/auth_session.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/image_helper.dart';
+import '../../Helper/rating_prompt.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/CabTypeModel.dart';
@@ -35,6 +39,8 @@ import '../support/customerSupport.dart';
 import '../termcondition/termCondition.dart';
 import '../tranjection/PaymentTransaction.dart';
 import '../tranjection/WalletTransactionScreen.dart';
+import '../../Widget/sos_alert.dart';
+import '../../Widget/widgets.dart';
 
 class HomeScr extends StatefulWidget {
   BookingDataModel? model;
@@ -44,7 +50,7 @@ class HomeScr extends StatefulWidget {
   State<HomeScr> createState() => _HomeScrState();
 }
 
-class _HomeScrState extends State<HomeScr> {
+class _HomeScrState extends State<HomeScr> with SafeSetState {
   int selectedIndex = 0;
   BookingDataModel? model;
 
@@ -73,31 +79,21 @@ class _HomeScrState extends State<HomeScr> {
     try {
       _driverMarkerIcon = await ecoRiderMapMarkerIcon();
       if (mounted) setState(() {});
-      print(" EcoRider map marker loaded successfully");
-    } catch (e) {
-      print(" Error loading EcoRider map marker: $e");
-    }
+    } catch (_) {}
   }
 
   Future<void> getNearbyDrivers() async {
     try {
-      var headers = {
-        'Cookie': 'ci_session=e4d2aa2c13a696882c8a6b0f27337b2c27619758',
-      };
-
       var request = http.Request(
         'POST',
         Uri.parse('${baseUrl}view_map'),
       );
 
-      request.headers.addAll(headers);
       var response = await request.send();
 
       if (response.statusCode == 200) {
         var responseBody = await response.stream.bytesToString();
         var data = json.decode(responseBody);
-
-        print("Driver API Response: $responseBody");
 
         if (data["status"] == true && data["data"] != null) {
           List drivers = data["data"];
@@ -124,9 +120,14 @@ class _HomeScrState extends State<HomeScr> {
                   anchor: const Offset(0.5, 0.5),
                   zIndex: 2,
                   infoWindow: InfoWindow(
-                    title: driver["name"] ?? driver["driver_name"] ?? "Driver",
-                    snippet:
-                        "Vehicle: ${driver["car_no"] ?? driver["vehicle_no"] ?? 'N/A'}\nType: ${driver["car_type"] ?? 'N/A'}",
+                    title: driver["user_name"] ??
+                        driver["name"] ??
+                        driver["driver_name"] ??
+                        "Driver",
+                    // The map shows a single line here
+                    snippet: documentsPending(driver["is_verified"])
+                        ? documentsPendingText
+                        : "Vehicle: ${driver["car_no"] ?? driver["vehicle_no"] ?? 'N/A'}\nType: ${driver["car_type"] ?? 'N/A'}",
                   ),
                 ),
               );
@@ -140,13 +141,15 @@ class _HomeScrState extends State<HomeScr> {
             });
           }
 
-          print(" Added ${newMarkers.length} driver markers on map");
+        } else {
+          // No driver available any more: remove the old markers.
+          setState(() {
+            _driverMarkers = {};
+          });
         }
-      } else {
-        print("Driver API Error: ${response.reasonPhrase}");
       }
-    } catch (e) {
-      print(" Error fetching nearby drivers: $e");
+    } catch (_) {
+      // Tried again by the timer.
     }
   }
 
@@ -157,10 +160,17 @@ class _HomeScrState extends State<HomeScr> {
     });
   }
 
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
   @override
   Widget build(BuildContext context) {
     return WillPopScope(
         onWillPop: () async {
+          // Back closes the open menu first
+          if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+            _scaffoldKey.currentState?.closeDrawer();
+            return false;
+          }
           // Exit confirmation dialog
           final shouldExit = await showDialog<bool>(
             context: context,
@@ -185,8 +195,12 @@ class _HomeScrState extends State<HomeScr> {
           );
           return shouldExit ?? false;
         },
-        child: SafeArea(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+            // white clock and battery icons on the dark bar
+            value: SystemUiOverlayStyle.light,
+            child: SafeArea(
             child: Scaffold(
+                key: _scaffoldKey,
                 appBar: AppBar(
                   backgroundColor: AppColors.primary,
                   centerTitle: true,
@@ -223,7 +237,7 @@ class _HomeScrState extends State<HomeScr> {
                     children: [
                       UserAccountsDrawerHeader(
                         accountName: Text(
-                          name ?? "$mobile" ?? '',
+                          name ?? mobile ?? '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -236,11 +250,7 @@ class _HomeScrState extends State<HomeScr> {
                           style: const TextStyle(
                               fontWeight: FontWeight.w500, fontSize: 15),
                         ),
-                        currentAccountPicture: CircleAvatar(
-                          backgroundImage: NetworkImage(
-                            imagepath.toString() ?? "",
-                          ),
-                        ),
+                        currentAccountPicture: buildAvatar(imagepath),
                         decoration:
                             const BoxDecoration(color: AppColors.primary),
                       ),
@@ -432,7 +442,7 @@ class _HomeScrState extends State<HomeScr> {
                                       const TermsConditionScrr(),
                                 ));
                           },
-                          child: tabProfile(context, 'Term & Conditions')),
+                          child: tabProfile(context, 'Terms & Conditions')),
                       InkWell(
                         onTap: () {
                           Navigator.push(
@@ -475,7 +485,7 @@ class _HomeScrState extends State<HomeScr> {
                                 return AlertDialog(
                                   title: const Text("Confirm Logout"),
                                   content:
-                                      const Text("Are you sure to Logout?"),
+                                      const Text("Are you sure you want to logout?"),
                                   actions: <Widget>[
                                     ElevatedButton(
                                       style: ElevatedButton.styleFrom(
@@ -547,7 +557,12 @@ class _HomeScrState extends State<HomeScr> {
                                               ),
                                               zoom: 13.5,
                                             ),
+                                            // Keep the map controls clear of the
+                                            // address card and trip type panel.
+                                            padding: const EdgeInsets.only(
+                                                top: 150, bottom: 290),
                                             markers: {
+                                              if (currentLocation != null)
                                               Marker(
                                                 visible: true,
                                                 draggable: false,
@@ -601,8 +616,10 @@ class _HomeScrState extends State<HomeScr> {
                                               ),
                                             },
                                             onMapCreated: (mapController) {
-                                              _controller
-                                                  .complete(mapController);
+                                              if (!_controller.isCompleted) {
+                                                _controller
+                                                    .complete(mapController);
+                                              }
                                             },
                                             myLocationButtonEnabled:
                                                 true, // Current location button
@@ -637,7 +654,7 @@ class _HomeScrState extends State<HomeScr> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    "From......",
+                                    "From",
                                     style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold),
@@ -693,8 +710,9 @@ class _HomeScrState extends State<HomeScr> {
                                                       Navigator.of(context)
                                                           .pop();
                                                   } catch (e) {
-                                                    print(
-                                                        "Error updating pickup location: $e");
+                                                    Fluttertoast.showToast(
+                                                        msg:
+                                                            "Unable to use this location. Please try again.");
                                                   }
                                                 }
                                               },
@@ -708,7 +726,7 @@ class _HomeScrState extends State<HomeScr> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         const Icon(Icons.location_on_outlined,
-                                            color: AppColors.drop),
+                                            color: AppColors.pickup),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
@@ -731,7 +749,7 @@ class _HomeScrState extends State<HomeScr> {
                                     height: 5,
                                   ),
                                   const Text(
-                                    "Where to go....",
+                                    "Where to go",
                                     style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold),
@@ -752,12 +770,30 @@ class _HomeScrState extends State<HomeScr> {
                                                         22.719568, 75.857727),
                                                     onNext: (result) async {
                                                       if (result != null) {
-                                                        if (cabId == '4' &&
-                                                            pickCity ==
-                                                                dropCity) {
+                                                        final String? newCity;
+                                                        try {
+                                                          final location = result
+                                                              .geometry!
+                                                              .location;
+                                                          final place =
+                                                              await placemarkFromCoordinates(
+                                                                  location.lat,
+                                                                  location.lng);
+                                                          newCity = place
+                                                              .first.locality;
+                                                        } catch (_) {
                                                           Fluttertoast.showToast(
                                                               msg:
-                                                                  "In ${cabList.last.type} Pickup and Drop City can't be same");
+                                                                  "Unable to use this location. Please try again.");
+                                                          return;
+                                                        }
+                                                        if ((cabId == '3' ||
+                                                                cabId == '4') &&
+                                                            _isSameCity(pickCity,
+                                                                newCity)) {
+                                                          Fluttertoast.showToast(
+                                                              msg:
+                                                                  "In ${cabList[selectedIndex].type} Pickup and Drop City can't be same");
                                                         } else {
                                                           dropLocation = result
                                                               .formattedAddress
@@ -773,20 +809,7 @@ class _HomeScrState extends State<HomeScr> {
                                                               .lng
                                                               .toString();
 
-                                                          List<Placemark>
-                                                              place =
-                                                              await placemarkFromCoordinates(
-                                                                  result
-                                                                      .geometry!
-                                                                      .location
-                                                                      .lat,
-                                                                  result
-                                                                      .geometry!
-                                                                      .location
-                                                                      .lng);
-
-                                                          dropCity = place
-                                                              .first.locality;
+                                                          dropCity = newCity;
 
                                                           setState(() {});
                                                           if (mounted)
@@ -806,7 +829,7 @@ class _HomeScrState extends State<HomeScr> {
                                       children: [
                                         const Icon(
                                           Icons.location_on_outlined,
-                                          color: AppColors.pickup,
+                                          color: AppColors.drop,
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
@@ -1003,9 +1026,21 @@ class _HomeScrState extends State<HomeScr> {
                                           horizontal: 0),
                                       child: InkWell(
                                         onTap: () async {
+                                          if (isLoading) return;
                                           if (cabId == null || cabId!.isEmpty) {
                                             Fluttertoast.showToast(
                                               msg: "Please select a cab option",
+                                              backgroundColor: Colors.black87,
+                                              textColor: Colors.white,
+                                            );
+                                            return;
+                                          }
+                                          if (pickupLat == null ||
+                                              pickupLong == null ||
+                                              (currentAddres ?? '').isEmpty) {
+                                            Fluttertoast.showToast(
+                                              msg:
+                                                  "Please select pickup location",
                                               backgroundColor: Colors.black87,
                                               textColor: Colors.white,
                                             );
@@ -1024,7 +1059,7 @@ class _HomeScrState extends State<HomeScr> {
                                               pickCity != dropCity) {
                                             Fluttertoast.showToast(
                                               msg:
-                                                  "For In-City trips, pickup and drop must be in same city Please change location",
+                                                  "For In-City trips, pickup and drop must be in the same city. Please change the location.",
                                               backgroundColor: Colors.orange,
                                               textColor: Colors.white,
                                               toastLength: Toast.LENGTH_LONG,
@@ -1034,7 +1069,7 @@ class _HomeScrState extends State<HomeScr> {
 
                                           // Validation 4: Outstation trips - Different city honi chahiye
                                           if ((cabId == '3' || cabId == '4') &&
-                                              pickCity == dropCity) {
+                                              _isSameCity(pickCity, dropCity)) {
                                             Fluttertoast.showToast(
                                               msg:
                                                   "For Outstation trips, pickup and drop must be in different cities",
@@ -1048,6 +1083,7 @@ class _HomeScrState extends State<HomeScr> {
                                               pickupLong != null &&
                                               dropLat != null &&
                                               dropLong != null) {
+                                            setState(() => isLoading = true);
                                             try {
                                               distance =
                                                   await calculateDistance(
@@ -1056,15 +1092,12 @@ class _HomeScrState extends State<HomeScr> {
                                                 double.parse(dropLat!),
                                                 double.parse(dropLong!),
                                               );
-
-                                              print(
-                                                  "Final Distance: $distance km");
                                             } catch (e) {
-                                              print(
-                                                  "Error calculating distance: $e");
                                               distance = "0";
                                             }
+                                            setState(() => isLoading = false);
                                           }
+                                          if (!mounted) return;
                                           Navigator.push(
                                             context,
                                             MaterialPageRoute(
@@ -1096,15 +1129,26 @@ class _HomeScrState extends State<HomeScr> {
                                                 BorderRadius.circular(25),
                                             color: AppColors.primary,
                                           ),
-                                          child: const Center(
-                                            child: Text(
-                                              'Continue',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 16,
-                                              ),
-                                            ),
+                                          child: Center(
+                                            child: isLoading
+                                                ? const SizedBox(
+                                                    height: 22,
+                                                    width: 22,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      color: Colors.white,
+                                                      strokeWidth: 2.5,
+                                                    ),
+                                                  )
+                                                : const Text(
+                                                    'Continue',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 16,
+                                                    ),
+                                                  ),
                                           ),
                                         ),
                                       ),
@@ -1116,7 +1160,7 @@ class _HomeScrState extends State<HomeScr> {
                           ),
                         ],
                       ),
-                    )))));
+                    ))))));
   }
 
   Widget _buildTripTypeButton({
@@ -1140,7 +1184,7 @@ class _HomeScrState extends State<HomeScr> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              title,
+              title.trim().replaceAll(RegExp(r'\s+'), ' '),
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -1156,20 +1200,17 @@ class _HomeScrState extends State<HomeScr> {
     );
   }
 
+  // An unknown city (address lookup gave none) never counts as the same city.
+  bool _isSameCity(String? a, String? b) =>
+      a != null && a.isNotEmpty && a == b;
+
   void _handleCabSelection(int index) {
     if (index >= cabList.length) return;
-
-    print("=== CAB CLICKED ===");
-    print("Index: $index");
-    print("Cab ID: ${cabList[index].id}");
-    print("Cab Type: ${cabList[index].type}");
-    print("Pick City: $pickCity");
-    print("Drop City: $dropCity");
 
     // Logic: Outstation trips (ID 3 or 4) can't have same pickup and drop city
     if ((cabList[index].id.toString() == '3' ||
             cabList[index].id.toString() == '4') &&
-        pickCity == dropCity) {
+        _isSameCity(pickCity, dropCity)) {
       Fluttertoast.showToast(
         msg: "In ${cabList[index].type} Pickup and Drop City can't be same",
         backgroundColor: Colors.red,
@@ -1179,7 +1220,6 @@ class _HomeScrState extends State<HomeScr> {
       setState(() {
         selectedIndex = index;
         cabId = cabList[index].id.toString();
-        print("Selected Cab ID: $cabId");
       });
     }
   }
@@ -1194,7 +1234,6 @@ class _HomeScrState extends State<HomeScr> {
 
       return '$wholeHours hrs $minutes mins';
     } catch (e) {
-      print('Error parsing duration: $e');
       return '0 hrs 0 mins';
     }
   }
@@ -1210,16 +1249,13 @@ class _HomeScrState extends State<HomeScr> {
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print(responseBody);
 
         Map<String, dynamic> jsonData = json.decode(responseBody);
         return SosModel.fromJson(jsonData);
       } else {
-        print(response.reasonPhrase);
         return null;
       }
     } catch (e) {
-      print('Error: $e');
       return null;
     }
   }
@@ -1232,9 +1268,7 @@ class _HomeScrState extends State<HomeScr> {
     );
 
     try {
-      if (await canLaunchUrl(launchUri)) {
-        await launchUrl(launchUri);
-      } else {
+      if (!await launchUrl(launchUri)) {
         Fluttertoast.showToast(
           msg: 'Could not launch $phoneNumber',
           backgroundColor: Colors.red,
@@ -1242,7 +1276,6 @@ class _HomeScrState extends State<HomeScr> {
         );
       }
     } catch (e) {
-      print('Error launching dialer: $e');
       Fluttertoast.showToast(
         msg: 'Error opening dialer',
         backgroundColor: Colors.red,
@@ -1268,6 +1301,7 @@ class _HomeScrState extends State<HomeScr> {
 
     // Fetch emergency numbers
     SosModel? sosModel = await fetchEmergencyNumbers();
+    if (!context.mounted) return;
 
     // Close loading dialog
     Navigator.pop(context);
@@ -1303,20 +1337,26 @@ class _HomeScrState extends State<HomeScr> {
                         size: 30,
                       ),
                       SizedBox(width: 10),
-                      Text(
-                        'Emergency Numbers',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.red.shade900,
+                      Expanded(
+                        child: Text(
+                          'Emergency Numbers',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.red.shade900,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   SizedBox(height: 20),
 
+                  const SosAlertButton(),
+
+                  SizedBox(height: 15),
+
                   // Police Number
-                  if (sosModel.data!.policeNumber != null)
+                  if ((sosModel.data!.policeNumber ?? '').isNotEmpty)
                     _buildEmergencyCard(
                       context,
                       'Police',
@@ -1328,7 +1368,7 @@ class _HomeScrState extends State<HomeScr> {
                   SizedBox(height: 15),
 
                   // Ambulance Number
-                  if (sosModel.data!.ambulanceNumber != null)
+                  if ((sosModel.data!.ambulanceNumber ?? '').isNotEmpty)
                     _buildEmergencyCard(
                       context,
                       'Ambulance',
@@ -1340,7 +1380,7 @@ class _HomeScrState extends State<HomeScr> {
                   SizedBox(height: 15),
 
                   // Fire Number
-                  if (sosModel.data!.fireNumber != null)
+                  if ((sosModel.data!.fireNumber ?? '').isNotEmpty)
                     _buildEmergencyCard(
                       context,
                       'Fire',
@@ -1396,9 +1436,16 @@ class _HomeScrState extends State<HomeScr> {
         context: context,
         builder: (BuildContext context) {
           return AlertDialog(
-            title: Text('Error'),
-            content:
-                Text('Unable to fetch emergency numbers. Please try again.'),
+            title: Text('Emergency'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: const [
+                Text(
+                    'Unable to fetch emergency numbers. Call your local emergency number, or send an alert.'),
+                SizedBox(height: 15),
+                SosAlertButton(),
+              ],
+            ),
             actions: [
               TextButton(
                 onPressed: () {
@@ -1533,6 +1580,7 @@ class _HomeScrState extends State<HomeScr> {
   //   prefs.remove("userId");
   // }
   Future<void> sessionremove() async {
+    await AuthSession.logout();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove("userId");
     await prefs.clear();
@@ -1543,16 +1591,21 @@ class _HomeScrState extends State<HomeScr> {
     // TODO: implement initState
     super.initState();
     _initializeDriverIcon().then((_) {
+      if (!mounted) return;
       getNearbyDrivers();
       _startDriverLocationUpdates();
     });
     getUserCurrentLocation();
     getuserdata();
     getTripType();
+    _ratingPrompt.start();
   }
+
+  late final RatingPrompt _ratingPrompt = RatingPrompt(context);
 
   @override
   void dispose() {
+    _ratingPrompt.stop();
     _driverUpdateTimer?.cancel();
     super.dispose();
   }
@@ -1576,17 +1629,18 @@ class _HomeScrState extends State<HomeScr> {
     var param = {
       'user_id': userId.toString(),
     };
-    print("herer data ${param}");
     apiBaseHelper.postAPICall(getprofileurl, param).then(
       (getDta) {
         bool error = getDta['status'];
         String msg = getDta['message'];
         if (error == true) {
           setState(() {
+            mobile = getDta['data']['mobile'] ?? mobile;
             name = getDta['data']['username'] ?? mobile;
             email = getDta['data']['email'] ?? mobile;
-            mobile = getDta['data']['mobile'] ?? mobile;
-            imagepath = getDta['data']['image_path'] ?? "";
+            imagepath = getDta['data']['user_image'] ??
+                getDta['data']['image_path'] ??
+                "";
             walletAmount = getDta['data']['wallet_amount'] ?? "";
             id = getDta['data']['city_id'] ?? "";
 
@@ -1600,7 +1654,11 @@ class _HomeScrState extends State<HomeScr> {
           });
         }
       },
-    );
+    ).catchError((_) {
+      setState(() {
+        isloading = false;
+      });
+    });
   }
 
   List<CabData> cabList = [];
@@ -1627,7 +1685,12 @@ class _HomeScrState extends State<HomeScr> {
           });
         }
       },
-    );
+    ).catchError((e) {
+      setState(() {
+        isloading = false;
+      });
+      Fluttertoast.showToast(msg: e.toString());
+    });
   }
 
   deleteAccount() async {
@@ -1678,7 +1741,9 @@ class _HomeScrState extends State<HomeScr> {
           "&destination=$endLat,$endLng"
           "&key=AIzaSyBWG0ZCi63QT7H6rDeP7FUTxP12GHhwrZM";
 
-      final response = await http.get(Uri.parse(url));
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data["status"] == "OK" &&
@@ -1688,12 +1753,11 @@ class _HomeScrState extends State<HomeScr> {
           int distanceInMeters =
               data["routes"][0]["legs"][0]["distance"]["value"];
           double distanceInKm = distanceInMeters / 1000;
-          print("🗺️ Route distance: ${distanceInKm.toStringAsFixed(2)} km");
           return distanceInKm.toStringAsFixed(2);
         }
       }
-    } catch (e) {
-      print("Error fetching route distance: $e");
+    } catch (_) {
+      // Straight-line distance below is used instead.
     }
 
     // Fallback to straight-line distance
@@ -1704,8 +1768,6 @@ class _HomeScrState extends State<HomeScr> {
       endLng,
     );
     double distanceInKm = distanceInMeters / 1000;
-    print(
-        "📍 Fallback straight-line distance: ${distanceInKm.toStringAsFixed(2)} km");
     return distanceInKm.toStringAsFixed(2);
   }
 
@@ -1715,37 +1777,59 @@ class _HomeScrState extends State<HomeScr> {
   String? long;
 
   Future<void> getUserCurrentLocation() async {
-    LocationPermission permission;
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      print("checking permission here $permission");
-      if (permission == LocationPermission.deniedForever) {
-        return Future.error('Location Not Available');
+    final Position position;
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
       }
+      position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 20));
+    } catch (_) {
+      // Permission refused, location switched off or no signal: show the map
+      // at the default place, the pickup can still be chosen by hand.
+      if (!mounted) return;
+      setState(() {
+        lat = destination.latitude.toString();
+        long = destination.longitude.toString();
+      });
+      Fluttertoast.showToast(
+          msg:
+              "Unable to get your location. Please select the pickup location.");
+      return;
     }
-    Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high);
-    lat = position.latitude.toString();
-    long = position.longitude.toString();
+    if (!mounted) return;
 
-    pickupLat = position.latitude.toString();
-    pickupLong = position.longitude.toString();
+    // The user may already have chosen a pickup point meanwhile.
+    final bool setPickup = pickupLat == null;
+    setState(() {
+      currentLocation = position;
+      lat = position.latitude.toString();
+      long = position.longitude.toString();
+      destination = LatLng(position.latitude, position.longitude);
+      if (setPickup) {
+        pickupLat = lat;
+        pickupLong = long;
+      }
+    });
+    if (!setPickup) return;
 
-    List<Placemark> placemark = await placemarkFromCoordinates(
-      double.parse(lat!),
-      double.parse(long!),
-    );
+    List<Placemark> placemark = [];
+    try {
+      placemark = await placemarkFromCoordinates(
+          position.latitude, position.longitude);
+    } catch (_) {}
+    if (placemark.isEmpty || pickupLat != lat || pickupLong != long) return;
     // localeIdentifier: "en"),
     if (mounted) {
       setState(() {
-        currentAddres =
-            "${placemark[0].street}, ${placemark[0].subLocality}, ${placemark[0].locality}";
+        currentAddres = [
+          placemark[0].street,
+          placemark[0].subLocality,
+          placemark[0].locality
+        ].where((part) => part != null && part.isNotEmpty).join(', ');
         pickCity = placemark[0].locality;
-
-        lat = position.latitude.toString();
-        long = position.longitude.toString();
-        destination = LatLng(double.parse(lat ?? ""), double.parse(long ?? ""));
       });
     }
   }
@@ -1785,8 +1869,6 @@ class _HomeScrState extends State<HomeScr> {
 
     final cabType = cabList[index].type?.toString() ?? '';
     final cabId = cabList[index].id?.toString() ?? '';
-
-    print("Selected Cab Type: $cabType, Cab ID: $cabId");
 
     // Check by ID first (more reliable)
     switch (cabId) {

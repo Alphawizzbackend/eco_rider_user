@@ -1,7 +1,6 @@
 
 import 'package:eco_rider_user/Screen/auth/verifyOtp.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/src/widgets/framework.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
@@ -10,6 +9,7 @@ import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/responsive.dart';
 import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import 'custumScreen.dart';
 
 
@@ -22,7 +22,7 @@ class forgotPassword extends StatefulWidget {
   State<forgotPassword> createState() => _forgotPasswordState();
 }
 
-class _forgotPasswordState extends State<forgotPassword> {
+class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
 
   final emailC = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -46,14 +46,14 @@ class _forgotPasswordState extends State<forgotPassword> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('Enter Email associated',style: TextStyle(fontSize: 20,color: AppColors.blackTemp,fontWeight: FontWeight.w400)),
+                      Text('Enter the mobile or email',style: TextStyle(fontSize: 20,color: AppColors.blackTemp,fontWeight: FontWeight.w400)),
                     ],
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
 
                     children: [
-                      Text('with your account',style: TextStyle(fontSize: 20,color: AppColors.blackTemp,fontWeight: FontWeight.w400)),
+                      Text('linked to your account',style: TextStyle(fontSize: 20,color: AppColors.blackTemp,fontWeight: FontWeight.w400)),
                     ],
                   ),
 
@@ -68,16 +68,17 @@ class _forgotPasswordState extends State<forgotPassword> {
 
 
                     TextFormField(
-                      maxLength: 10,
+                      maxLength: 100,
                       controller: emailC,
-                      keyboardType: TextInputType.number,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
                       decoration: InputDecoration(
                         counterText: "",
                         prefixIcon: const Icon(
-                          Icons.call,
+                          Icons.person,
                           color: AppColors.tabtextColor,
                         ),
-                        hintText: 'Mobile Number',
+                        hintText: 'Mobile Number or Email',
                         hintStyle: TextStyle(fontSize: 13),
                         contentPadding: const EdgeInsets.symmetric(vertical: 5),
                         focusedErrorBorder: OutlineInputBorder(
@@ -99,11 +100,10 @@ class _forgotPasswordState extends State<forgotPassword> {
                       ),
 
                       validator: (value) {
-                        if (value!.isEmpty) {
-                          return 'Please Enter Mobile Number';
-                        }
-                        else if (value.length<10) {
-                          return 'Please Enter Valid Mobile Number';
+                        final text = value!.trim();
+                        if (!RegExp(r'^[0-9]{10}$').hasMatch(text) &&
+                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
+                          return 'Please enter a valid mobile number or email';
                         }
                         return null; // Return null if the input is valid
                       },
@@ -119,8 +119,8 @@ class _forgotPasswordState extends State<forgotPassword> {
 
                     onTap: () {
 
+                      if (isLoading) return;
                       if(_formKey.currentState!.validate()){
-// Navigator.push(context, MaterialPageRoute(builder: (context) => VerifyOtp(),));
                         sendOtp();
                       }
 
@@ -142,45 +142,35 @@ class _forgotPasswordState extends State<forgotPassword> {
     );
   }
 
-var otp;
   bool isLoading = false;
-  void sendOtp(){
-    setState(() {
 
-      isLoading=true;
+  void sendOtp() {
+    final identifier = emailC.text.trim();
+    setState(() {
+      isLoading = true;
     });
-apiBaseHelper.postFormMultipartAPICall(loginurl, {
-  "user_phone": emailC.text.toString().trim(),
-}).then((getData) {
-
-    String msg =getData['message'];
-    bool error=getData['status'];
-
-if(error==true){
-  setState(() {
-    otp=getData['data'];
-
-  });
-  customSnackbar(context,msg.toString());
-Navigator.push(context, MaterialPageRoute(builder: (context) =>VerifyOtp(otp: otp.toString(),Mobile: emailC.text.toString()),));
-setState(() {
-  isLoading=false;
-});
-}else
-  {
-    customSnackbar(context,msg.toString());
-
-    setState(() {
-      isLoading=false;
+    apiBaseHelper
+        .postAPICall(forgotSendOtpUrl, {'identifier': identifier})
+        .then((getData) {
+      if (!mounted) return;
+      customSnackbar(context, getData['message'].toString());
+      if (getData['status'] == true) {
+        Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) =>
+                  VerifyOtp(Mobile: identifier, isFrom: "forgot"),
+            ));
+      }
+      setState(() {
+        isLoading = false;
+      });
+    }).catchError((e) {
+      if (!mounted) return;
+      customSnackbar(context, e.toString());
+      setState(() {
+        isLoading = false;
+      });
     });
   }
-
-});
-
-
-  }
-
-
-
-
 }

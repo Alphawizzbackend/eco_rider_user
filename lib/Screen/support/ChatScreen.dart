@@ -419,7 +419,7 @@
 //                                       ),
 //                                       decoration: BoxDecoration(
 //                                         color: isMe
-//                                             ? const Color(0xFFFF5733)
+//                                             ? AppColors.primary
 //                                             : Colors.grey[100],
 //                                         borderRadius: BorderRadius.only(
 //                                           topLeft: const Radius.circular(20),
@@ -543,6 +543,8 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiConstants.dart';
+import '../../Helper/Colors.dart';
+import '../../Helper/extension.dart';
 import '../../Model/allBookingModel.dart';
 import '../../Model/chatModel.dart';
 import '../auth/custumScreen.dart';
@@ -571,7 +573,7 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with SafeSetState {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   List<Messages> messages = [];
@@ -611,15 +613,12 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() {
           currentContactId = savedContactId;
         });
-        print('Loaded saved contactId: $savedContactId');
       } else if (widget.contactId != null) {
         setState(() {
           currentContactId = widget.contactId;
         });
-        print('Using widget contactId: ${widget.contactId}');
       }
     } catch (e) {
-      print('Error loading contactId: $e');
       if (widget.contactId != null) {
         setState(() {
           currentContactId = widget.contactId;
@@ -629,6 +628,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _startAutoRefresh() {
+    // The screen may have been closed while the first load was running.
+    if (!mounted) return;
     // Refresh har 3 seconds pe without contactId check
     _refreshTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
       if (mounted) {
@@ -653,10 +654,8 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() {
           currentContactId = savedContactId;
         });
-        print('Found new contactId: $savedContactId');
       }
     } catch (e) {
-      print('Error checking contactId: $e');
     }
   }
 
@@ -665,9 +664,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       String contactKey = 'contact_id_${widget.bookingId}';
       await prefs.setString(contactKey, contactId);
-      print('Saved contactId: $contactId for key: $contactKey');
     } catch (e) {
-      print('Error saving contactId: $e');
     }
   }
 
@@ -682,9 +679,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     try {
-      var headers = {
-        'Cookie': 'ci_session=59b771d0f7d87a20ab4d0222b47fbe1dc0195f59'
-      };
       var request = http.MultipartRequest(
         'POST',
         Uri.parse('${baseUrl}getConversation'),
@@ -696,7 +690,6 @@ class _ChatScreenState extends State<ChatScreen> {
         'user_type': widget.userType,
         'booking_id': widget.bookingId,
       };
-      print('jdgjfgkfg:_____${fields}______');
 
       // Add contactId only if available
       if (currentContactId != null && currentContactId!.isNotEmpty) {
@@ -704,19 +697,17 @@ class _ChatScreenState extends State<ChatScreen> {
       }
 
       request.fields.addAll(fields);
-      print('Loading conversation: ${request.fields}');
-      request.headers.addAll(headers);
 
       http.StreamedResponse response = await request.send();
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Conversation response: $responseBody');
         Map<String, dynamic> jsonResponse = json.decode(responseBody);
 
         ChatModel chatModel = ChatModel.fromJson(jsonResponse);
 
         if (mounted) {
+          final int oldCount = messages.length;
           setState(() {
             if (chatModel.data?.messages != null) {
               messages = chatModel.data!.messages!;
@@ -733,7 +724,6 @@ class _ChatScreenState extends State<ChatScreen> {
               if (newContactId != currentContactId) {
                 currentContactId = newContactId;
                 _saveContactId(newContactId);
-                print('Updated contactId from response: $newContactId');
               }
             }
 
@@ -742,18 +732,17 @@ class _ChatScreenState extends State<ChatScreen> {
             }
           });
 
-          _scrollToBottom();
+          // Only for new messages, so older ones can be read in peace.
+          if (messages.length != oldCount) _scrollToBottom();
         }
       } else {
         if (mounted && showLoader) {
           setState(() {
             isLoading = false;
           });
-          print('Failed to load conversation: ${response.reasonPhrase}');
         }
       }
     } catch (e) {
-      print('Error loading conversation: $e');
       if (mounted && showLoader) {
         setState(() {
           isLoading = false;
@@ -772,9 +761,6 @@ class _ChatScreenState extends State<ChatScreen> {
     });
 
     try {
-      var headers = {
-        'Cookie': 'ci_session=90a9cba4ff143f0c012fecf2393ca9e394f36bf9'
-      };
       var request = http.MultipartRequest(
         'POST',
         Uri.parse('${baseUrl}create_conversation'),
@@ -787,23 +773,26 @@ class _ChatScreenState extends State<ChatScreen> {
         'email': widget.contactEmail,
         'booking_id': widget.bookingId,
       };
-      print('createcon:_____${fields}______');
 
       if (currentContactId != null) {
         fields['contact_id'] = currentContactId!;
       }
 
       request.fields.addAll(fields);
-      print('Sending message: ${request.fields}');
-      request.headers.addAll(headers);
 
       http.StreamedResponse response = await request.send();
 
       if (response.statusCode == 200) {
         String responseBody = await response.stream.bytesToString();
-        print('Message sent response: $responseBody');
 
         Map<String, dynamic> jsonResponse = json.decode(responseBody);
+
+        if (jsonResponse['status'] == false) {
+          _restoreMessage(messageText);
+          _showError(jsonResponse['message']?.toString() ??
+              'Failed to send message');
+          return;
+        }
 
         if (jsonResponse['data'] != null &&
             jsonResponse['data']['contact_id'] != null) {
@@ -822,17 +811,25 @@ class _ChatScreenState extends State<ChatScreen> {
         // Immediate reload after sending
         await _loadConversation(showLoader: false);
       } else {
-        _showError('Failed to send message: ${response.reasonPhrase}');
+        _restoreMessage(messageText);
+        _showError('Failed to send message');
       }
     } catch (e) {
-      print('Error sending message: $e');
-      _showError('Error sending message: $e');
+      _restoreMessage(messageText);
+      _showError('Failed to send message');
     } finally {
       if (mounted) {
         setState(() {
           isSending = false;
         });
       }
+    }
+  }
+
+  // Puts an unsent text back into the input field.
+  void _restoreMessage(String text) {
+    if (mounted && _messageController.text.isEmpty) {
+      _messageController.text = text;
     }
   }
 
@@ -911,7 +908,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       // Background is orange (same as app primary) — no white bleeding
-      backgroundColor: const Color(0xFFFF5733),
+      backgroundColor: AppColors.primary,
       body: Column(
         children: [
           // ── HEADER (orange, status bar safe) ──────────────────────────
@@ -963,7 +960,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: isLoading
                         ? const Center(
                             child: CircularProgressIndicator(
-                              color: Color(0xFFFF5733),
+                              color: AppColors.primary,
                             ),
                           )
                         : messages.isEmpty
@@ -1011,7 +1008,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           padding: const EdgeInsets.only(
                                               left: 12, bottom: 2, top: 6),
                                           child: Text(
-                                            widget.contactName,
+                                            'Driver',
                                             style: TextStyle(
                                               fontSize: 12,
                                               color: Colors.grey[600],
@@ -1036,7 +1033,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: isMe
-                                                ? const Color(0xFFFF5733)
+                                                ? AppColors.primary
                                                 : Colors.white,
                                             borderRadius: BorderRadius.only(
                                               topLeft:
@@ -1131,7 +1128,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             child: TextField(
                               controller: _messageController,
                               enabled: !isSending,
-                              maxLines: null,
+                              minLines: 1,
+                              maxLines: 4,
                               keyboardType: TextInputType.multiline,
                               textCapitalization: TextCapitalization.sentences,
                               decoration: InputDecoration(
@@ -1160,7 +1158,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               decoration: BoxDecoration(
                                 color: isSending
                                     ? Colors.grey[400]
-                                    : const Color(0xFFFF5733),
+                                    : AppColors.primary,
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(

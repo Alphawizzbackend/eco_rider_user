@@ -2,20 +2,23 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/customeTost.dart';
+import '../../Helper/extension.dart';
 import '../../Helper/image_helper.dart';
+import '../../Helper/rating_prompt.dart';
+import '../../Helper/ride_state.dart';
 import '../../Helper/responsive.dart';
+import '../../Widget/rate_driver_dialog.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Model/allBookingModel.dart';
 import '../auth/custumScreen.dart';
-import '../homepage/homePage.dart';
 import 'BookinDetails.dart';
 
 class MyblookingScr extends StatefulWidget {
@@ -26,10 +29,9 @@ class MyblookingScr extends StatefulWidget {
 }
 
 class _MyblookingScrState extends State<MyblookingScr>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  double rating = 4.0;
-  TextEditingController desCon = TextEditingController();
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver, SafeSetState {
   TabController? _tabController;
+  StreamSubscription<RemoteMessage>? _messageSubscription;
   bool isLoading = false;
   List<BookingDataModel> upcomingBookingList = [];
   List<BookingDataModel> pastBookingList = [];
@@ -40,13 +42,16 @@ class _MyblookingScrState extends State<MyblookingScr>
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     notificationListen();
+    RatingPrompt.saved.addListener(getBooking);
     getBooking();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    RatingPrompt.saved.removeListener(getBooking);
     _tabController?.dispose();
+    _messageSubscription?.cancel();
     super.dispose();
   }
 
@@ -68,36 +73,37 @@ class _MyblookingScrState extends State<MyblookingScr>
     }
   }
 
-  Future<void> rateDriver(String? driverId, bookingId) async {
-    setState(() {
-      isLoading = true;
-    });
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    var userId = prefs.getString('userId');
-    var param = {
-      "driver_id": driverId,
-      "comments": desCon.text == "" ? "No Comments" : desCon.text,
-      "booking_id": bookingId,
-      "rating": rating.toString(),
-      "user_id": userId.toString(),
-    };
-    print('kkkhllllllllllllllllllll_____${param}______');
-    apiBaseHelper.postAPICall(addReview, param).then(
-      (getDta) {
-        bool error = getDta['status'];
-        String msg = getDta['message'];
-        if (error == true) {
-          setState(() {
-            isLoading = false;
-            Navigator.push(
-                context, MaterialPageRoute(builder: (context) => HomeScr()));
-          });
-        } else {
-          setState(() {
-            isLoading = false;
-          });
-        }
-      },
+  Future<void> _rateDriver(BookingDataModel booking) async {
+    final saved = await showRateDriverDialog(
+      context,
+      bookingId: '${booking.uneaqueId}',
+      driverId: '${booking.driverId}',
+      driverName: booking.driverName,
+      driverImage: booking.driverImage,
+    );
+    // Reload, so the booking no longer offers "Rate Driver".
+    if (saved) getBooking();
+  }
+
+  RideState _ride(BookingDataModel booking) =>
+      RideState(booking.status, booking.acceptReject,
+          cancelRide: booking.cancelRide);
+
+  bool _isClosed(BookingDataModel booking) => _ride(booking).isClosed;
+
+  // Scrollable, so that pull to refresh also works on an empty list.
+  Widget _emptyMessage(String message) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        SizedBox(height: Responsive.height(context) * 0.25),
+        Center(
+          child: Text(
+            message,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
     );
   }
 
@@ -129,7 +135,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Booking ID: ${booking.uneaqueId}',
+                      'Booking ID: ${booking.uneaqueId ?? ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -143,15 +149,11 @@ class _MyblookingScrState extends State<MyblookingScr>
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: _getStatusColor(
-                          booking.status, booking.acceptReject ?? '0',
-                          cancelRide: booking.cancelRide),
+                      color: _ride(booking).color,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      _getStatusText(
-                          booking.status, booking.acceptReject ?? '0',
-                          cancelRide: booking.cancelRide),
+                      _ride(booking).text,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -175,7 +177,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Trip Type : ${booking.tripType}',
+                              'Trip Type : ${(booking.tripType ?? '').trim().replaceAll(RegExp(r'\s+'), ' ')}',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
@@ -184,7 +186,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Estimated Fare : ₹${booking.amount}',
+                              'Estimated Fare : ₹${booking.amount ?? '0'}',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
@@ -194,8 +196,10 @@ class _MyblookingScrState extends State<MyblookingScr>
                           ],
                         ),
                       ),
+                      const SizedBox(width: 10),
                       // OTP Display (only for non-complete bookings)
-                      if (booking.status != "complete")
+                      if (!_isClosed(booking) &&
+                          (booking.startOtp ?? '').isNotEmpty)
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 8),
@@ -262,7 +266,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${booking.pickupAddress}',
+                              booking.pickupAddress ?? '',
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: Colors.black87,
@@ -306,7 +310,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${booking.dropAddress}',
+                              booking.dropAddress ?? '',
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: Colors.black87,
@@ -370,7 +374,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              '${booking.duration}',
+                              booking.duration ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -413,7 +417,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${booking.carModel}',
+                              booking.carModel ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -423,7 +427,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                               ),
                             ),
                             Text(
-                              '${booking.manualType}',
+                              booking.manualType ?? '',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.grey.shade600,
@@ -448,7 +452,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
-                                  '${booking.paymentMedia}',
+                                  booking.paymentMedia ?? '',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -481,13 +485,15 @@ class _MyblookingScrState extends State<MyblookingScr>
                   ),
                   elevation: 0,
                 ),
-                onPressed: () {
-                  Navigator.push(
+                onPressed: () async {
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => BookingDetails(model: booking),
                     ),
                   );
+                  // It may have been cancelled or rated there.
+                  getBooking();
                 },
                 label: const Text(
                   'View Details',
@@ -498,7 +504,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                 ),
               ),
             ),
-            if (booking.status == "complete" && booking.ratingGiven == false)
+            if (_ride(booking).canRate && booking.ratingGiven == false)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -511,98 +517,8 @@ class _MyblookingScrState extends State<MyblookingScr>
                     ),
                     elevation: 0,
                   ),
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (BuildContext context) {
-                        return AlertDialog(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          title: const Text("Rate Your Driver"),
-                          content: Container(
-                            padding: const EdgeInsets.all(10),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Divider(),
-                                const SizedBox(height: 10),
-                                RatingBar(
-                                  initialRating: rating,
-                                  direction: Axis.horizontal,
-                                  allowHalfRating: true,
-                                  itemCount: 5,
-                                  itemSize: 36,
-                                  ratingWidget: RatingWidget(
-                                    full: const Icon(Icons.star,
-                                        color: Colors.orange),
-                                    half: const Icon(Icons.star_half_rounded,
-                                        color: Colors.grey),
-                                    empty: const Icon(Icons.star_border_rounded,
-                                        color: Colors.black),
-                                  ),
-                                  onRatingUpdate: (rating1) {
-                                    setState(() {
-                                      rating = rating1;
-                                    });
-                                  },
-                                ),
-                                const SizedBox(height: 10),
-                                TextFormField(
-                                  controller: desCon,
-                                  decoration: InputDecoration(
-                                    hintText: 'Write Comment',
-                                    hintStyle: const TextStyle(
-                                        color: Colors.grey,
-                                        fontWeight: FontWeight.w500),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                InkWell(
-                                  onTap: () {
-                                    rateDriver(
-                                      booking.driverId.toString(),
-                                      booking.uneaqueId.toString(),
-                                    );
-                                    Navigator.pop(context);
-                                  },
-                                  child: Container(
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary,
-                                      borderRadius: const BorderRadius.all(
-                                          Radius.circular(25.0)),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppColors.primary
-                                              .withOpacity(0.5),
-                                          offset: const Offset(1.1, 1.1),
-                                          blurRadius: 10.0,
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Center(
-                                      child: Text(
-                                        "Submit Rating",
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 18,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
+                  onPressed: () => _rateDriver(booking),
+                  icon: const Icon(Icons.star_rounded, color: Colors.white),
                   label: const Text(
                     'Rate Driver',
                     style: TextStyle(
@@ -626,7 +542,8 @@ class _MyblookingScrState extends State<MyblookingScr>
         body: !isLoading && _tabController != null
             ? Stack(
                 children: [
-                  customdwithoutBackScr(context, "My Booking"),
+                  customdwithoutBackScr(context, "My Booking",
+                      showBack: true),
                   ResponsiveFillCard(
                     type: OverlayCardType.bookingManagement,
                     scrollable: false,
@@ -648,6 +565,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                               color: AppColors.primary,
                             ),
                             indicatorSize: TabBarIndicatorSize.tab,
+                            labelPadding: EdgeInsets.zero,
                             labelColor: Colors.white,
                             unselectedLabelColor: Colors.grey.shade700,
                             labelStyle: const TextStyle(
@@ -660,7 +578,7 @@ class _MyblookingScrState extends State<MyblookingScr>
                             ),
                             dividerColor: Colors.transparent,
                             tabs: const [
-                              Tab(text: 'Today Rides'),
+                              Tab(text: 'Upcoming Rides'),
                               Tab(text: 'Past Rides'),
                             ],
                           ),
@@ -670,6 +588,9 @@ class _MyblookingScrState extends State<MyblookingScr>
                         Expanded(
                           child: RefreshIndicator(
                             color: AppColors.blackTemp,
+                            // The booking lists sit inside the TabBarView.
+                            notificationPredicate: (notification) =>
+                                notification.depth == 1,
                             onRefresh: () async {
                               getBooking();
                             },
@@ -678,18 +599,13 @@ class _MyblookingScrState extends State<MyblookingScr>
                               children: [
                                 // Upcoming Bookings Tab
                                 upcomingBookingList.isEmpty
-                                    ? const Center(
-                                        child: Text(
-                                          'No Today Bookings',
-                                          style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                      )
+                                    ? _emptyMessage('No Upcoming Bookings')
                                     : Padding(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 20),
                                         child: ListView.builder(
+                                          physics:
+                                              const AlwaysScrollableScrollPhysics(),
                                           itemCount: upcomingBookingList.length,
                                           itemBuilder: (context, index) {
                                             return _buildBookingCard(
@@ -699,18 +615,13 @@ class _MyblookingScrState extends State<MyblookingScr>
                                       ),
                                 // Past Bookings Tab
                                 pastBookingList.isEmpty
-                                    ? const Center(
-                                        child: Text(
-                                          'No Past Bookings',
-                                          style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                      )
+                                    ? _emptyMessage('No Past Bookings')
                                     : Padding(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 20),
                                         child: ListView.builder(
+                                          physics:
+                                              const AlwaysScrollableScrollPhysics(),
                                           itemCount: pastBookingList.length,
                                           itemBuilder: (context, index) {
                                             return _buildBookingCard(
@@ -738,43 +649,6 @@ class _MyblookingScrState extends State<MyblookingScr>
     );
   }
 
-  Color _getStatusColor(String? status, String acceptReject,
-      {String? cancelRide}) {
-    final s = (status ?? '').toLowerCase().trim();
-    if (s == 'processing') {
-      if (acceptReject == '1') return Colors.blue; // driver accepted
-      if (acceptReject == '6') return Colors.teal; // ride started
-      if (acceptReject == '2') return Colors.deepOrange; // driver rejected
-      return Colors.orange; // pending
-    }
-    if (s == 'accepted') return Colors.teal; // ride started
-    if (s == 'complete') return Colors.green; // completed
-    if (s == 'cancelled') {
-      if (cancelRide == '1' || acceptReject == '2')
-        return Colors.deepOrange; // rejected by driver
-      return Colors.red; // cancelled by user
-    }
-    return Colors.grey;
-  }
-
-  String _getStatusText(String? status, String acceptReject,
-      {String? cancelRide}) {
-    final s = (status ?? '').toLowerCase().trim();
-    if (s == 'processing') {
-      if (acceptReject == '1') return 'Accepted';
-      if (acceptReject == '6') return 'Started';
-      if (acceptReject == '2') return 'Rejected';
-      return 'Processing';
-    }
-    if (s == 'accepted') return 'Started';
-    if (s == 'complete') return 'Completed';
-    if (s == 'cancelled') {
-      if (cancelRide == '1' || acceptReject == '2') return 'Rejected';
-      return 'Cancelled';
-    }
-    return 'Processing';
-  }
-
   Future<void> getBooking() async {
     setState(() {
       isLoading = true;
@@ -785,7 +659,6 @@ class _MyblookingScrState extends State<MyblookingScr>
     var param = {
       'user_id': userId.toString(),
     };
-    print('Upcomingbooking___________${param}______');
 
     apiBaseHelper.postAPICall(getbookingurl, param).then(
       (getDta) {
@@ -804,13 +677,17 @@ class _MyblookingScrState extends State<MyblookingScr>
           });
         }
       },
-    );
+    ).catchError((e) {
+      customSnackbar(context, e.toString());
+      setState(() {
+        isLoading = false;
+      });
+    });
   }
 
   notificationListen() async {
-    FirebaseMessaging.onMessage.listen(
+    _messageSubscription = FirebaseMessaging.onMessage.listen(
       (event) {
-        print('____________________dsdsadsd');
         getBooking();
       },
     );
