@@ -2,8 +2,12 @@ import 'dart:async'; // Add this import
 
 import 'package:eco_rider_user/Screen/auth/loginScreen.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../Helper/Colors.dart';
+
+/// Remembers on this phone that the introduction was shown.
+const String introSeenKey = 'introSeen';
 
 class IntroScreen extends StatefulWidget {
   @override
@@ -95,7 +99,10 @@ class _IntroScreenState extends State<IntroScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 60),
             child: ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setBool(introSeenKey, true);
+                if (!context.mounted) return;
                 Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(

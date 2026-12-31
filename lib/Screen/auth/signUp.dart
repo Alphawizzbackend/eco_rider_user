@@ -5,7 +5,6 @@ import 'package:eco_rider_user/Screen/auth/loginScreen.dart';
 import 'package:eco_rider_user/Screen/privecy/privecy.dart';
 import 'package:eco_rider_user/Screen/termcondition/termCondition.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiConstants.dart';
@@ -14,6 +13,7 @@ import '../../Helper/Colors.dart';
 import '../../Helper/customeTost.dart';
 import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
+import '../../Helper/validators.dart';
 import '../../Model/cityModel.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
@@ -106,10 +106,7 @@ class _SignUpScrState extends State<SignUpScr> with SafeSetState {
                     const SizedBox(height: 25),
                     TextFormField(
                       controller: ownernameController,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                            RegExp(r'[a-zA-Z\s]')),
-                      ],
+                      inputFormatters: Validators.nameInput,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(
                           Icons.person,
@@ -136,22 +133,12 @@ class _SignUpScrState extends State<SignUpScr> with SafeSetState {
                           borderRadius: BorderRadius.circular(25),
                         ),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please Enter Owner Name';
-                        }
-                        if (value.trim().length < 3) {
-                          return 'Name must be at least 3 characters';
-                        }
-                        if (!RegExp(r'^[a-zA-Z\s]+$').hasMatch(value)) {
-                          return 'Only alphabets are allowed';
-                        }
-                        return null;
-                      },
+                      validator: Validators.name,
                     ),
                     const SizedBox(height: 5),
                     TextFormField(
                       controller: emailC,
+                      inputFormatters: Validators.limit(50),
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(
@@ -179,17 +166,7 @@ class _SignUpScrState extends State<SignUpScr> with SafeSetState {
                           borderRadius: BorderRadius.circular(25),
                         ),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please Enter Email';
-                        }
-                        String pattern = r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$';
-                        RegExp regex = RegExp(pattern);
-                        if (!regex.hasMatch(value)) {
-                          return 'Please Enter Valid Email (e.g., example@gmail.com)';
-                        }
-                        return null;
-                      },
+                      validator: (value) => Validators.email(value, max: 50),
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
@@ -425,6 +402,7 @@ class _SignUpScrState extends State<SignUpScr> with SafeSetState {
                                     ),
                                     child: TextFormField(
                                       controller: citySearchController,
+                                      inputFormatters: Validators.limit(50),
                                       decoration: InputDecoration(
                                         isDense: true,
                                         contentPadding:
@@ -527,6 +505,7 @@ class _SignUpScrState extends State<SignUpScr> with SafeSetState {
                     const SizedBox(height: 5),
                     TextFormField(
                       controller: referalController,
+                      inputFormatters: Validators.limit(11),
                       keyboardType: TextInputType.text,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(
@@ -557,7 +536,7 @@ class _SignUpScrState extends State<SignUpScr> with SafeSetState {
                           borderRadius: BorderRadius.circular(25),
                         ),
                       ),
-                      // No validator for optional field
+                      validator: Validators.referralCode,
                     ),
                     const SizedBox(height: 12),
                     // Terms & Conditions + Privacy Policy checkbox

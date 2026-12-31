@@ -103,6 +103,7 @@ class BookingDataModel {
   dynamic deliveryType;
   dynamic otpStatus;
   dynamic extraTimeCharge;
+  dynamic extraTime;
   dynamic extraKmCharge;
   dynamic pickupCity;
   dynamic dropCity;
@@ -215,6 +216,7 @@ class BookingDataModel {
       this.deliveryType,
       this.otpStatus,
       this.extraTimeCharge,
+      this.extraTime,
       this.extraKmCharge,
       this.pickupCity,
       this.dropCity,
@@ -328,6 +330,7 @@ class BookingDataModel {
     deliveryType = json['delivery_type'];
     otpStatus = json['otp_status'];
     extraTimeCharge = json['extra_time_charge'];
+    extraTime = json['extra_time'];
     extraKmCharge = json['extra_km_charge'];
     pickupCity = json['pickup_city'];
     dropCity = json['drop_city'];

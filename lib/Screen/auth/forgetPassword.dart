@@ -1,10 +1,12 @@
 
 import 'package:eco_rider_user/Screen/auth/verifyOtp.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/loadingwidget.dart';
+import '../../Helper/validators.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/responsive.dart';
@@ -24,7 +26,7 @@ class forgotPassword extends StatefulWidget {
 
 class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
 
-  final emailC = TextEditingController();
+  final mobileC = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   @override
@@ -46,7 +48,7 @@ class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('Enter the mobile or email',style: TextStyle(fontSize: 20,color: AppColors.blackTemp,fontWeight: FontWeight.w400)),
+                      Text('Enter the mobile number',style: TextStyle(fontSize: 20,color: AppColors.blackTemp,fontWeight: FontWeight.w400)),
                     ],
                   ),
                   Row(
@@ -68,17 +70,16 @@ class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
 
 
                     TextFormField(
-                      maxLength: 100,
-                      controller: emailC,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
+                      controller: mobileC,
+                      keyboardType: TextInputType.phone,
+                      inputFormatters: Validators.mobileInput,
                       decoration: InputDecoration(
                         counterText: "",
                         prefixIcon: const Icon(
-                          Icons.person,
+                          Icons.call,
                           color: AppColors.tabtextColor,
                         ),
-                        hintText: 'Mobile Number or Email',
+                        hintText: 'Mobile Number',
                         hintStyle: TextStyle(fontSize: 13),
                         contentPadding: const EdgeInsets.symmetric(vertical: 5),
                         focusedErrorBorder: OutlineInputBorder(
@@ -99,14 +100,7 @@ class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
                         ),
                       ),
 
-                      validator: (value) {
-                        final text = value!.trim();
-                        if (!RegExp(r'^[0-9]{10}$').hasMatch(text) &&
-                            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
-                          return 'Please enter a valid mobile number or email';
-                        }
-                        return null; // Return null if the input is valid
-                      },
+                      validator: Validators.mobile,
                     )
                   ),
 
@@ -145,13 +139,20 @@ class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
   bool isLoading = false;
 
   void sendOtp() {
-    final identifier = emailC.text.trim();
+    final mobile = Validators.mobileDigits(mobileC.text);
+    var isFrom = "forgot";
     setState(() {
       isLoading = true;
     });
     apiBaseHelper
-        .postAPICall(forgotSendOtpUrl, {'identifier': identifier})
-        .then((getData) {
+        .postAPICall(forgotSendOtpUrl, {'identifier': mobile})
+        .catchError((Object e) {
+      // Tests on the old server, which does not have this address yet.
+      if (kReleaseMode || !e.toString().contains('StatusCode: 500')) throw e;
+      isFrom = "forgot_old";
+      return apiBaseHelper
+          .postFormMultipartAPICall(loginurl, {'user_phone': mobile});
+    }).then((getData) {
       if (!mounted) return;
       customSnackbar(context, getData['message'].toString());
       if (getData['status'] == true) {
@@ -159,7 +160,7 @@ class _forgotPasswordState extends State<forgotPassword> with SafeSetState {
             context,
             MaterialPageRoute(
               builder: (context) =>
-                  VerifyOtp(Mobile: identifier, isFrom: "forgot"),
+                  VerifyOtp(Mobile: mobile, isFrom: isFrom),
             ));
       }
       setState(() {

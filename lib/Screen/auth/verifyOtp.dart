@@ -13,6 +13,7 @@ import '../../Helper/customeTost.dart';
 import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Helper/test_otp.dart';
+import '../../Helper/validators.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/responsive.dart';
@@ -23,10 +24,10 @@ import 'custumScreen.dart';
 class VerifyOtp extends StatefulWidget {
   bool? isLogin;
 
-  /// The mobile number, or for a forgotten password also an email address.
   String? Mobile;
 
-  /// "login", "signup" or "forgot"
+  /// "login", "signup", "forgot", or "forgot_old": forgotten password on the
+  /// old server, for tests only
   String? isFrom;
 
   VerifyOtp({super.key, this.Mobile, this.isLogin, this.isFrom});
@@ -77,7 +78,8 @@ class _VerifyOtpState extends State<VerifyOtp> with SafeSetState {
                   Padding(
                     padding: const EdgeInsets.only(left: 10, right: 10),
                     child: PinCodeTextField(
-                      keyboardType: TextInputType.phone,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: Validators.digits(TestOtp.length),
                       onChanged: (value) {
                         textotp = value.toString();
                       },
@@ -97,7 +99,7 @@ class _VerifyOtpState extends State<VerifyOtp> with SafeSetState {
                       enableActiveFill: false,
                       //pinBoxRadius:20,
                       appContext: context,
-                      length: 6,
+                      length: TestOtp.length,
                     ),
                   ),
                   const SizedBox(
@@ -139,8 +141,9 @@ class _VerifyOtpState extends State<VerifyOtp> with SafeSetState {
                   InkWell(
                     onTap: () {
                       if (isLoading) return;
-                      if (textotp == null || textotp.toString().length < 6) {
-                        customSnackbar(context, "Please enter the 6 digit OTP");
+                      if (Validators.otp(textotp?.toString(), TestOtp.length) != null) {
+                        customSnackbar(
+                            context, "Please enter the ${TestOtp.length} digit OTP");
                       } else if (widget.isFrom == "login") {
                         verifie();
                       } else {
@@ -206,7 +209,7 @@ class _VerifyOtpState extends State<VerifyOtp> with SafeSetState {
       isLoading = true;
     });
     final target = widget.Mobile.toString().trim();
-    final request = widget.isFrom == "login"
+    final request = widget.isFrom == "login" || widget.isFrom == "forgot_old"
         ? apiBaseHelper
             .postFormMultipartAPICall(loginurl, {'user_phone': target})
         : widget.isFrom == "signup"
@@ -233,14 +236,26 @@ class _VerifyOtpState extends State<VerifyOtp> with SafeSetState {
   /// one-time token, which the next page needs.
   void verifyForToken() {
     final signup = widget.isFrom == "signup";
+    final old = widget.isFrom == "forgot_old";
     final target = widget.Mobile.toString().trim();
     setState(() {
       isLoading = true;
     });
-    apiBaseHelper.postAPICall(signup ? verifySignupOtpUrl : forgotVerifyOtpUrl, {
-      signup ? 'mobile' : 'identifier': target,
-      'otp': textotp.toString(),
-    }).then((getData) {
+    apiBaseHelper.postAPICall(
+        old
+            ? verifieurl
+            : signup
+                ? verifySignupOtpUrl
+                : forgotVerifyOtpUrl,
+        {
+          old
+              ? 'user_phone'
+              : signup
+                  ? 'mobile'
+                  : 'identifier': target,
+          'otp': textotp.toString(),
+          if (old) 'firebaseToken': (fcmToken ?? '').toString(),
+        }).then((getData) {
       if (!mounted) return;
       setState(() {
         isLoading = false;
@@ -257,7 +272,9 @@ class _VerifyOtpState extends State<VerifyOtp> with SafeSetState {
               ? SignUpScr(
                   mobile: widget.Mobile,
                   signupToken: getData['signup_token'].toString())
-              : ChangePassword(resetToken: getData['reset_token'].toString()),
+              : ChangePassword(
+                  resetToken: getData['reset_token'].toString(),
+                  oldServerMobile: old ? target : null),
         ),
       );
     }).catchError((error) {

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:eco_rider_user/Api%20services/api_services/apiConstants.dart';
 import 'package:eco_rider_user/Helper/auth_session.dart';
+import 'package:eco_rider_user/Helper/test_otp.dart';
 import 'package:eco_rider_user/Screen/auth/changepassword.dart';
 import 'package:eco_rider_user/Screen/auth/forgetPassword.dart';
 import 'package:eco_rider_user/Screen/auth/loginMobile.dart';
@@ -114,6 +115,54 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString('userId'), isNull);
   });
 
+  appTest('old server: its 4 digit OTP is shown and can be sent', (t) async {
+    addTearDown(() => TestOtp.code.value = null);
+    answers['login'] = (200, {'status': true, 'message': 'OTP sent successfully.', 'data': 4321});
+    await open(t, const LoginPage());
+    await t.enterText(find.byType(TextFormField), '9200011111');
+    await tapButton(t, 'Get OTP');
+    expect(find.text('Test OTP: 4321'), findsOneWidget);
+    await tapButton(t, 'Submit');
+    expect(find.text('Please enter the 4 digit OTP'), findsOneWidget);
+    answers['otp_varify'] = (200, {'status': false, 'message': 'Invaild otp.'});
+    await t.enterText(find.byType(PinCodeTextField), '4321');
+    await tapButton(t, 'Submit');
+    expect(last('otp_varify').bodyFields['otp'], '4321');
+
+    // Signup sends it as "otp"; an answer without a code removes the old one.
+    TestOtp.read({'status': true, 'message': 'Otp sent successfully', 'otp': 5678});
+    expect(TestOtp.code.value, '5678');
+    TestOtp.read({'status': true, 'message': 'Login successfully', 'data': 9999});
+    expect(TestOtp.code.value, '5678');
+    TestOtp.read({'status': true, 'message': 'OTP sent successfully.'});
+    expect(TestOtp.code.value, isNull);
+    expect(TestOtp.length, 6);
+  });
+
+  appTest('old server: forgot password shows the OTP and saves', (t) async {
+    addTearDown(() => TestOtp.code.value = null);
+    answers['forgot_password_send_otp'] = (500, {'error': 'no such address'});
+    answers['login'] = (200, {'status': true, 'message': 'OTP sent successfully.', 'data': 4321});
+    answers['otp_varify'] = (200, {'status': true, 'message': 'Login successfully', 'data': {'id': '7'}});
+    answers['apiForgotPassword'] = (200, {'status': true, 'message': 'User Password Updated Successfully.'});
+    await open(t, const forgotPassword());
+    await t.enterText(find.byType(TextFormField), '9200055555');
+    await tapButton(t, 'Submit');
+    expect(find.text('Test OTP: 4321'), findsOneWidget);
+    await t.enterText(find.byType(PinCodeTextField), '4321');
+    await tapButton(t, 'Submit');
+    expect(last('otp_varify').bodyFields['otp'], '4321');
+    expect(last('otp_varify').bodyFields['user_phone'], '9200055555');
+    expect(find.byType(ChangePassword), findsOneWidget);
+    expect(AuthSession.token, isNull);
+    await t.enterText(find.byType(TextFormField).at(0), 'NewPass123');
+    await t.enterText(find.byType(TextFormField).at(1), 'NewPass123');
+    await tapButton(t, 'Submit');
+    expect(last('apiForgotPassword').bodyFields['user_phone'], '9200055555');
+    expect(last('apiForgotPassword').bodyFields['password'], 'NewPass123');
+    expect(find.byType(LoginPage), findsOneWidget);
+  });
+
   appTest('six OTP boxes fit on a narrow phone', (t) async {
     await open(t, VerifyOtp(isLogin: true, Mobile: '9200011111', isFrom: 'login'));
     expect(t.takeException(), isNull);
@@ -155,11 +204,11 @@ void main() {
     await t.enterText(find.byType(TextFormField), 'abc');
     await tapButton(t, 'Submit');
     expect(sent, isEmpty);
-    await t.enterText(find.byType(TextFormField), 'ann@cust.test');
+    await t.enterText(find.byType(TextFormField), '9200055555');
     await tapButton(t, 'Submit');
     await t.enterText(find.byType(PinCodeTextField), '333333');
     await tapButton(t, 'Submit');
-    expect(last('forgot_password_verify_otp').bodyFields, {'identifier': 'ann@cust.test', 'otp': '333333'});
+    expect(last('forgot_password_verify_otp').bodyFields, {'identifier': '9200055555', 'otp': '333333'});
     expect(find.byType(ChangePassword), findsOneWidget);
 
     final n = sent.length;

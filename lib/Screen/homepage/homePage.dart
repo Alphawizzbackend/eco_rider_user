@@ -13,10 +13,12 @@ import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../splash/IntroScreen.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
+import '../../Helper/validators.dart';
 import '../../Helper/auth_session.dart';
 import '../../Helper/extension.dart';
 import '../../Helper/image_helper.dart';
@@ -1037,7 +1039,7 @@ class _HomeScrState extends State<HomeScr> with SafeSetState {
                                           }
                                           if (pickupLat == null ||
                                               pickupLong == null ||
-                                              (currentAddres ?? '').isEmpty) {
+                                              Validators.clean(currentAddres).isEmpty) {
                                             Fluttertoast.showToast(
                                               msg:
                                                   "Please select pickup location",
@@ -1046,8 +1048,8 @@ class _HomeScrState extends State<HomeScr> with SafeSetState {
                                             );
                                             return;
                                           }
-                                          if (dropLocation == null ||
-                                              dropLocation!.isEmpty) {
+                                          if (Validators.clean(dropLocation)
+                                              .isEmpty) {
                                             Fluttertoast.showToast(
                                               msg: "Please enter drop location",
                                               backgroundColor: Colors.black87,
@@ -1584,6 +1586,8 @@ class _HomeScrState extends State<HomeScr> with SafeSetState {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove("userId");
     await prefs.clear();
+    // Whoever signs out knows the app: do not show the introduction again
+    await prefs.setBool(introSeenKey, true);
   }
 
   @override

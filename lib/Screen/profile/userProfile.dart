@@ -13,12 +13,14 @@ import '../../Helper/responsive.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/loadingwidget.dart';
 import '../../Widget/custom_app_button.dart';
+import '../../Widget/delete_account.dart';
 import '../Mybooking/mybookingScreen.dart';
 import '../auth/custumScreen.dart';
 import '../auth/loginScreen.dart';
 import '../changepasswordinHome/changepasswordinhome.dart';
 import '../faq/faqScreen.dart';
 import '../privecy/privecy.dart';
+import '../splash/IntroScreen.dart';
 import '../support/customerSupport.dart';
 import '../termcondition/termCondition.dart';
 import '../tranjection/gettranjection.dart';
@@ -166,6 +168,9 @@ class _UserProfileState extends State<UserProfile> with SafeSetState {
                                   ));
                             },
                             child: tabProfile(context, 'Customer Support')),
+                        InkWell(
+                            onTap: _deleteAccount,
+                            child: tabProfile(context, 'Delete Account')),
                         SizedBox(
                           height: MediaQuery.of(context).size.height / 9,
                         ),
@@ -333,9 +338,32 @@ class _UserProfileState extends State<UserProfile> with SafeSetState {
     });
   }
 
+  Future<void> _deleteAccount() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String userId = prefs.getString('userId') ?? '';
+    if (!mounted) return;
+    final deleted = await askDeleteAccount(
+        context,
+        (confirmed) => apiBaseHelper.postAPICall(deleteAccounturl, {
+              'user_id': userId,
+              if (confirmed) 'confirm_balance_loss': '1',
+            }));
+    if (!deleted) return;
+    // The login ended on the server together with the account
+    await AuthSession.clear();
+    await prefs.remove('userId');
+    await prefs.setBool(introSeenKey, true);
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const LoginPage()),
+        (route) => false);
+  }
+
   Future<void> sessionremove() async {
     await AuthSession.logout();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(introSeenKey, true);
 
     await prefs.remove("userId");
   }
