@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/auth_session.dart';
 import '../../Helper/nointernetcreen.dart';
+import '../auth/loginScreen.dart';
 import '../homepage/homePage.dart';
 import 'IntroScreen.dart';
 
@@ -87,13 +88,16 @@ class _SplashScrState extends State<SplashScr> {
           await prefs.remove('userId');
           userId = null;
         }
+        final bool introSeen = prefs.getBool(introSeenKey) ?? false;
         if (!mounted) return;
 
         if (userId == null) {
           Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (context) => IntroScreen(),
+                // The introduction is shown only the first time
+                builder: (context) =>
+                    introSeen ? const LoginPage() : IntroScreen(),
               ));
         } else {
           // Agar user logged in hai to directly Home par jao

@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../Api services/api_services/apiBasehelper.dart';
 import '../Api services/api_services/apiConstants.dart';
 import '../Api services/api_services/apiStrings.dart';
+import '../Helper/fare_lines.dart';
 import '../Helper/Colors.dart';
 import '../Widget/sos_alert.dart';
 import '../Helper/extension.dart';
@@ -742,6 +743,18 @@ class _SelectVehicleState extends State<SelectVehicle> with SafeSetState {
       },
     );
     return picked;
+  }
+
+  /// The page can stay open until the chosen start is over.
+  bool _startHasPassed() {
+    try {
+      final start = DateFormat("yyyy-MM-dd hh:mm a").parse(
+        "${DateFormat("yyyy-MM-dd").format(selectedDate!)} ${timeCtr.text}",
+      );
+      return start.isBefore(DateTime.now().subtract(const Duration(minutes: 10)));
+    } catch (_) {
+      return false; // The server checks it again.
+    }
   }
 
   String formatTimeOfDay(TimeOfDay time) {
@@ -1713,10 +1726,12 @@ class _SelectVehicleState extends State<SelectVehicle> with SafeSetState {
                 '₹ ${chargeList?.nightCharge ?? 0}',
               ),
 
-            // 5. Base Charge
-            if (chargeList?.baseAmount != null &&
-                chargeList!.baseAmount.toString().isNotEmpty &&
-                chargeList!.baseAmount != 0)
+            // 5. Base Charge: the sum of lines 2 to 4, shown only without them
+            if (showBaseCharge(
+                base: chargeList?.baseAmount,
+                distance: chargeList?.distanceAmount,
+                day: chargeList?.dayAmount,
+                night: chargeList?.nightCharge))
               buildChargeRow(
                   'Base Charge', '₹ ${chargeList?.baseAmount ?? ''}'),
 
@@ -1793,6 +1808,14 @@ class _SelectVehicleState extends State<SelectVehicle> with SafeSetState {
                   // the booking is repeated, not the payment.
                   _paymentMethod = 'Razorpay';
                   confirmbooking();
+                  return;
+                }
+                if (_startHasPassed()) {
+                  Fluttertoast.showToast(
+                    msg: 'The start time has passed. Please choose a new time.',
+                    backgroundColor: Colors.red,
+                    textColor: Colors.white,
+                  );
                   return;
                 }
                 if (_paymentMethod == 'Wallet') {

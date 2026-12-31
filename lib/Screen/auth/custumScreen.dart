@@ -93,6 +93,7 @@ Widget customAuthDegineforForget(
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
+                        semanticLabel: 'Back',
                         color: AppColors.whiteTemp,
                         size: 20,
                       )),
@@ -174,6 +175,7 @@ Widget customAuthDegineforverifie(
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
+                        semanticLabel: 'Back',
                         color: AppColors.whiteTemp,
                         size: 20,
                       )),
@@ -250,6 +252,7 @@ Widget customchangepassword(
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
+                        semanticLabel: 'Back',
                         color: AppColors.whiteTemp,
                         size: 20,
                       )),
@@ -327,6 +330,7 @@ Widget customAuthDegineforprofle(
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
+                        semanticLabel: 'Back',
                         color: AppColors.whiteTemp,
                         size: 20,
                       )),
@@ -398,6 +402,7 @@ Widget customdecorationFORScr(BuildContext context, String titlee) {
                     },
                     child: const Icon(
                       Icons.arrow_back_ios,
+                      semanticLabel: 'Back',
                       color: AppColors.whiteTemp,
                       size: 20,
                     ),
@@ -475,6 +480,7 @@ Widget customdwithoutBackScr(BuildContext context, String titlee,
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
+                        semanticLabel: 'Back',
                         color: AppColors.whiteTemp,
                         size: 20,
                       ),
@@ -625,6 +631,7 @@ Widget orderdetailsCustom(BuildContext context, String titlee) {
                       },
                       child: const Icon(
                         Icons.arrow_back_ios,
+                        semanticLabel: 'Back',
                         color: AppColors.whiteTemp,
                         size: 20,
                       )),

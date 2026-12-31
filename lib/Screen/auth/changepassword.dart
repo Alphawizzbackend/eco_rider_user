@@ -21,7 +21,11 @@ class ChangePassword extends StatefulWidget {
 
   /// One-time token from the server, given for a correct OTP.
   final String resetToken;
-  const ChangePassword({super.key, required this.resetToken});
+
+  /// Set only for tests on the old server, which has no reset token.
+  final String? oldServerMobile;
+  const ChangePassword(
+      {super.key, required this.resetToken, this.oldServerMobile});
 
   @override
   State<ChangePassword> createState() => _ChangePasswordState();
@@ -183,7 +187,10 @@ LoadingWidget(context),
       isLoading = true;
     });
     apiBaseHelper.postAPICall(createpasswordurl, {
-      'reset_token': widget.resetToken,
+      if (widget.oldServerMobile != null)
+        'user_phone': widget.oldServerMobile!
+      else
+        'reset_token': widget.resetToken,
       'password': passwordC.text,
       'confirm_password': passwordConfirmC.text,
     }).then((getData) async {

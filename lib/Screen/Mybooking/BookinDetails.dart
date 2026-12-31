@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
+import '../../Helper/fare_lines.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/Constants.dart';
 import '../../Helper/Widget.dart';
@@ -259,7 +260,8 @@ class _BookingDetailsState extends State<BookingDetails> with SafeSetState {
           leading: InkWell(
             onTap: () => Navigator.pop(context),
             child:
-                const Icon(Icons.arrow_back_ios_rounded, color: Colors.white),
+                const Icon(Icons.arrow_back_ios_rounded,
+                    color: Colors.white, semanticLabel: 'Back'),
           ),
           centerTitle: true,
           backgroundColor: AppColors.primary,
@@ -400,6 +402,25 @@ class _BookingDetailsState extends State<BookingDetails> with SafeSetState {
                         ],
                       ),
                       const SizedBox(height: 8),
+
+                      // The time at which the ride really ended
+                      if (widget.model?.status?.toString().toLowerCase() ==
+                              'complete' &&
+                          endTimeText(widget.model?.endTime).isNotEmpty) ...[
+                        Row(
+                          children: [
+                            const Icon(Icons.flag_outlined, size: 18),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Ride ended at ${endTimeText(widget.model?.endTime)}',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
 
                       // Duration & payment
                       Row(
@@ -604,6 +625,8 @@ class _BookingDetailsState extends State<BookingDetails> with SafeSetState {
     final double platformCharge = adminComm + gstAmt;
     final double promoDiscount =
         double.tryParse(m?.promoDiscount?.toString() ?? '0') ?? 0;
+    final double overtime =
+        double.tryParse(m?.extraTimeCharge?.toString() ?? '0') ?? 0;
 
     // Build visible rows dynamically — only show non-zero values
     final List<Widget> rows = [];
@@ -650,8 +673,12 @@ class _BookingDetailsState extends State<BookingDetails> with SafeSetState {
       ));
     }
 
-    // Base Charge
-    if (baseFare != 0) {
+    // Base Charge: the sum of the lines above, shown only when there are none
+    if (showBaseCharge(
+        base: baseFare,
+        distance: distanceAmount,
+        day: dayAmount,
+        night: nightCharge)) {
       if (rows.isNotEmpty) addDivider();
       rows.add(_fareRow('Base Charge', '₹ ${_fmt(baseFare)}'));
     }
@@ -663,6 +690,16 @@ class _BookingDetailsState extends State<BookingDetails> with SafeSetState {
         label: 'Platform Charge',
         formula: 'Commission ₹${_fmt(adminComm)} + GST ₹${_fmt(gstAmt)}',
         value: '₹ ${_fmt(platformCharge)}',
+      ));
+    }
+
+    // Overtime: added to the price when the ride ended late
+    if (overtime != 0) {
+      if (rows.isNotEmpty) addDivider();
+      rows.add(_fareRowWithFormula(
+        label: 'Overtime',
+        formula: overtimeText(m?.extraTime, m?.paymentMedia),
+        value: '₹ ${_fmt(overtime)}',
       ));
     }
 

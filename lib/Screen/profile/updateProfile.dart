@@ -16,6 +16,7 @@ import '../../Helper/Colors.dart';
 import '../../Helper/extension.dart';
 import '../../Helper/image_helper.dart';
 import '../../Helper/loadingwidget.dart';
+import '../../Helper/validators.dart';
 import '../../Model/cityModel.dart';
 import '../../Widget/custom_app_button.dart';
 
@@ -50,6 +51,7 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
           },
           child: const Icon(
             Icons.arrow_back_ios_rounded,
+            semanticLabel: 'Back',
             color: Colors.white,
           ),
         ),
@@ -146,15 +148,8 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
                     borderRadius: BorderRadius.circular(25),
                   ),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please Enter Owner Name';
-                  }
-                  if (value.length < 3) {
-                    return 'Name must be at least 3 characters';
-                  }
-                  return null;
-                },
+                validator: (value) =>
+                    Validators.ifChanged(value, _storedName, Validators.name),
               ),
               const SizedBox(height: 9),
               TextFormField(
@@ -195,17 +190,8 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
                     borderRadius: BorderRadius.circular(25),
                   ),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please enter email';
-                  }
-                  String emailPattern = r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$';
-                  RegExp regExp = RegExp(emailPattern);
-                  if (!regExp.hasMatch(value)) {
-                    return 'Please enter a valid email address';
-                  }
-                  return null;
-                },
+                validator: (value) =>
+                    Validators.ifChanged(value, _storedEmail, _checkEmail),
               ),
               const SizedBox(height: 9),
               TextFormField(
@@ -240,15 +226,6 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
                     borderRadius: BorderRadius.circular(25),
                   ),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please Enter Mobile Number';
-                  }
-                  if (value.length < 10) {
-                    return 'Please Enter Valid Mobile Number';
-                  }
-                  return null;
-                },
               ),
               const SizedBox(height: 9),
               InkWell(
@@ -427,6 +404,7 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
                               ),
                               child: TextFormField(
                                 controller: citySearchController,
+                                inputFormatters: Validators.limit(50),
                                 decoration: InputDecoration(
                                   isDense: true,
                                   contentPadding: const EdgeInsets.symmetric(
@@ -572,6 +550,10 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
   TextEditingController registrationCtr = TextEditingController();
   TextEditingController citySearchController = TextEditingController();
 
+  String? _storedName, _storedEmail;
+
+  static String? _checkEmail(String? value) => Validators.email(value, max: 50);
+
   CityModel? cityModel;
   String? selectCityId;
   DateTime? _selectedDob;
@@ -668,11 +650,15 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
         try {
           final parts = dobStr.split('-');
           if (parts.length == 3) {
-            _selectedDob = DateTime(
+            final dob = DateTime(
               int.parse(parts[0]),
               int.parse(parts[1]),
               int.parse(parts[2]),
             );
+            // "0000-00-00" means that no date is stored.
+            if (dob.year >= 1900 && !dob.isAfter(DateTime.now())) {
+              _selectedDob = dob;
+            }
           }
         } catch (_) {}
       }
@@ -685,8 +671,10 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
           : null;
 
       setState(() {
-        ownernameController.text = getDta['data']['username'] ?? "";
-        emailC.text = getDta['data']['email'] ?? "";
+        _storedName = getDta['data']['username']?.toString();
+        _storedEmail = getDta['data']['email']?.toString();
+        ownernameController.text = Validators.clean(_storedName);
+        emailC.text = Validators.clean(_storedEmail);
         registrationCtr.text = getDta['data']['rc_number'] ?? "";
         mobilecontroller.text = getDta['data']['mobile'] ?? "";
         imagepath = getDta['data']['user_image'] ??
@@ -707,22 +695,33 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
   File? userImg, licenseFrontImg, licenseBackImg;
 
   Future<void> pickImage(ImageSource source, String type) async {
-    final pickedFile = await ImagePicker().pickImage(
-      source: source,
-      maxHeight: 100,
-      maxWidth: 100,
-      imageQuality: 50,
-    );
-    if (pickedFile != null) {
+    final XFile? pickedFile;
+    try {
+      pickedFile = await ImagePicker().pickImage(
+        source: source,
+        maxHeight: 100,
+        maxWidth: 100,
+        imageQuality: 50,
+      );
+    } catch (_) {
+      // For example: the camera is not allowed for this app.
+      Fluttertoast.showToast(
+          msg: source == ImageSource.camera
+              ? 'Unable to open the camera. Please check the permission.'
+              : 'Unable to open this photo');
+      return;
+    }
+    final path = pickedFile?.path;
+    if (path != null) {
       setState(() {
         if (type == 'profile') {
-          userImg = File(pickedFile.path);
+          userImg = File(path);
         }
         if (type == 'license_front') {
-          licenseFrontImg = File(pickedFile.path);
+          licenseFrontImg = File(path);
         }
         if (type == 'license_back') {
-          licenseBackImg = File(pickedFile.path);
+          licenseBackImg = File(path);
         }
       });
     }
@@ -1036,8 +1035,8 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
           'POST', Uri.parse('${baseUrl}update_userprofile'));
       request.fields.addAll({
         'user_id': userId.toString(),
-        'user_fullname': ownernameController.text.toString(),
-        'user_email': emailC.text.toString(),
+        'user_fullname': ownernameController.text.trim(),
+        'user_email': emailC.text.trim(),
         'gender': _selectvehiclecat.toString().toLowerCase(),
         'rc_number': registrationCtr.text,
         'city_id': selectCityId.toString(),
@@ -1101,6 +1100,7 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
       BuildContext context, String fieldName, TextEditingController controller,
       {bool isEmail = false}) {
     final editController = TextEditingController(text: controller.text);
+    final fieldKey = GlobalKey<FormFieldState<String>>();
     showDialog(
       context: context,
       builder: (BuildContext context) {
@@ -1109,12 +1109,19 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
           title: Text('Edit $fieldName'),
           content: TextFormField(
+            key: fieldKey,
             controller: editController,
             autofocus: true,
+            inputFormatters:
+                isEmail ? Validators.limit(50) : Validators.nameInput,
+            validator: (value) => isEmail
+                ? Validators.ifChanged(value, _storedEmail, _checkEmail)
+                : Validators.ifChanged(value, _storedName, Validators.name),
             keyboardType:
                 isEmail ? TextInputType.emailAddress : TextInputType.text,
             decoration: InputDecoration(
               hintText: 'Enter $fieldName',
+              errorMaxLines: 2,
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               focusedBorder: OutlineInputBorder(
@@ -1137,26 +1144,9 @@ class _UpdateProfileState extends State<UpdateProfile> with SafeSetState {
                     borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () {
-                if (editController.text.isEmpty) {
-                  Fluttertoast.showToast(msg: 'Please enter $fieldName');
-                  return;
-                }
-                if (!isEmail && editController.text.length < 3) {
-                  Fluttertoast.showToast(
-                      msg: 'Name must be at least 3 characters');
-                  return;
-                }
-                if (isEmail) {
-                  String emailPattern = r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$';
-                  RegExp regExp = RegExp(emailPattern);
-                  if (!regExp.hasMatch(editController.text)) {
-                    Fluttertoast.showToast(
-                        msg: 'Please enter a valid email address');
-                    return;
-                  }
-                }
+                if (!fieldKey.currentState!.validate()) return;
                 setState(() {
-                  controller.text = editController.text;
+                  controller.text = editController.text.trim();
                 });
                 Navigator.pop(context);
               },

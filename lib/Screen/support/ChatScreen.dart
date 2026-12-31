@@ -545,6 +545,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api services/api_services/apiConstants.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/extension.dart';
+import '../../Helper/validators.dart';
 import '../../Model/allBookingModel.dart';
 import '../../Model/chatModel.dart';
 import '../auth/custumScreen.dart';
@@ -924,7 +925,9 @@ class _ChatScreenState extends State<ChatScreen> with SafeSetState {
                     child: const Padding(
                       padding: EdgeInsets.all(4),
                       child: Icon(Icons.arrow_back_ios,
-                          color: Colors.white, size: 20),
+                          semanticLabel: 'Back',
+                          color: Colors.white,
+                          size: 20),
                     ),
                   ),
                   const Expanded(
@@ -1127,6 +1130,8 @@ class _ChatScreenState extends State<ChatScreen> with SafeSetState {
                           Expanded(
                             child: TextField(
                               controller: _messageController,
+                              inputFormatters:
+                                  Validators.limit(Validators.maxMessage),
                               enabled: !isSending,
                               minLines: 1,
                               maxLines: 4,

@@ -1,12 +1,12 @@
 import 'package:eco_rider_user/Screen/auth/verifyOtp.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../Api services/api_services/apiBasehelper.dart';
 import '../../Api services/api_services/apiStrings.dart';
 import '../../Helper/Colors.dart';
 import '../../Helper/customeTost.dart';
 import '../../Helper/extension.dart';
 import '../../Helper/loadingwidget.dart';
+import '../../Helper/validators.dart';
 import '../../Widget/custom_app_button.dart';
 import '../../Widget/responsive_layout.dart';
 import '../../Helper/responsive.dart';
@@ -52,10 +52,9 @@ class _LoginPageState extends State<LoginPage> with SafeSetState {
                       height: 45,
                     ),
                     TextFormField(
-                      maxLength: 10,
                       controller: mobilecontroller,
                       keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      inputFormatters: Validators.mobileInput,
                       decoration: InputDecoration(
                         counterText: "",
                         prefixIcon: const Icon(

@@ -54,6 +54,11 @@ android {
         main.java.srcDirs += 'src/main/kotlin'
     }
 
+    lint {
+        // This check of the Android tools crashes on Java 17 and stops the release build. The driver app has it off too
+        checkReleaseBuilds false
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId "com.user.eco_rider_user"
