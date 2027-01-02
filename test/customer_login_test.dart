@@ -115,52 +115,58 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString('userId'), isNull);
   });
 
-  appTest('old server: its 4 digit OTP is shown and can be sent', (t) async {
-    addTearDown(() => TestOtp.code.value = null);
-    answers['login'] = (200, {'status': true, 'message': 'OTP sent successfully.', 'data': 4321});
+  appTest('test build: every OTP page shows the TEST OTP; without the key none does', (t) async {
+    addTearDown(() {
+      TestOtp.key = '';
+      TestOtp.code.value = null;
+    });
+    (int, Map) sentWith(String otp) => (200, {'status': true, 'message': 'OTP sent successfully.', 'resend_after': 2, 'test_otp': otp});
+    answers['login'] = sentWith('112233');
     await open(t, const LoginPage());
     await t.enterText(find.byType(TextFormField), '9200011111');
     await tapButton(t, 'Get OTP');
-    expect(find.text('Test OTP: 4321'), findsOneWidget);
-    await tapButton(t, 'Submit');
-    expect(find.text('Please enter the 4 digit OTP'), findsOneWidget);
-    answers['otp_varify'] = (200, {'status': false, 'message': 'Invaild otp.'});
-    await t.enterText(find.byType(PinCodeTextField), '4321');
-    await tapButton(t, 'Submit');
-    expect(last('otp_varify').bodyFields['otp'], '4321');
+    expect(find.byType(VerifyOtp), findsOneWidget);
+    expect(find.textContaining('112233'), findsNothing);
+    expect(last('login').headers.containsKey('X-Test-Otp-Key'), isFalse);
 
-    // Signup sends it as "otp"; an answer without a code removes the old one.
-    TestOtp.read({'status': true, 'message': 'Otp sent successfully', 'otp': 5678});
-    expect(TestOtp.code.value, '5678');
-    TestOtp.read({'status': true, 'message': 'Login successfully', 'data': 9999});
-    expect(TestOtp.code.value, '5678');
-    TestOtp.read({'status': true, 'message': 'OTP sent successfully.'});
-    expect(TestOtp.code.value, isNull);
-    expect(TestOtp.length, 6);
-  });
+    TestOtp.key = 'k1';
+    await t.pumpWidget(const SizedBox());
+    await open(t, const LoginPage());
+    await t.enterText(find.byType(TextFormField), '9200011111');
+    await tapButton(t, 'Get OTP');
+    expect(find.text('TEST OTP: 112233'), findsOneWidget);
+    expect(last('login').headers['X-Test-Otp-Key'], 'k1');
 
-  appTest('old server: forgot password shows the OTP and saves', (t) async {
-    addTearDown(() => TestOtp.code.value = null);
-    answers['forgot_password_send_otp'] = (500, {'error': 'no such address'});
-    answers['login'] = (200, {'status': true, 'message': 'OTP sent successfully.', 'data': 4321});
-    answers['otp_varify'] = (200, {'status': true, 'message': 'Login successfully', 'data': {'id': '7'}});
-    answers['apiForgotPassword'] = (200, {'status': true, 'message': 'User Password Updated Successfully.'});
-    await open(t, const forgotPassword());
-    await t.enterText(find.byType(TextFormField), '9200055555');
+    // The code is not filled in, and a wrong or expired one is refused.
     await tapButton(t, 'Submit');
-    expect(find.text('Test OTP: 4321'), findsOneWidget);
-    await t.enterText(find.byType(PinCodeTextField), '4321');
+    expect(find.text('Please enter the 6 digit OTP'), findsOneWidget);
+    answers['otp_varify'] = (200, {'status': false, 'message': 'Wrong or expired OTP.'});
+    await t.enterText(find.byType(PinCodeTextField), '999999');
     await tapButton(t, 'Submit');
-    expect(last('otp_varify').bodyFields['otp'], '4321');
-    expect(last('otp_varify').bodyFields['user_phone'], '9200055555');
-    expect(find.byType(ChangePassword), findsOneWidget);
+    expect(find.text('Wrong or expired OTP.'), findsOneWidget);
     expect(AuthSession.token, isNull);
-    await t.enterText(find.byType(TextFormField).at(0), 'NewPass123');
-    await t.enterText(find.byType(TextFormField).at(1), 'NewPass123');
+
+    // Resend shows the new code; a refused resend keeps the code that still works.
+    for (final (answer, code) in [
+      (sentWith('112244'), '112244'),
+      ((200, {'status': false, 'message': 'Please wait.'}), '112244'),
+    ]) {
+      answers['login'] = answer;
+      await t.pump(const Duration(seconds: 61));
+      await settle(t);
+      await t.ensureVisible(find.text('Resend'));
+      await t.tap(find.text('Resend'));
+      await settle(t);
+      expect(find.text('TEST OTP: $code'), findsOneWidget);
+      expect(find.text('TEST OTP: 112233'), findsNothing);
+    }
+
+    answers['forgot_password_send_otp'] = sentWith('223344');
+    await t.pumpWidget(const SizedBox());
+    await open(t, const forgotPassword());
+    await t.enterText(find.byType(TextFormField), '9200011111');
     await tapButton(t, 'Submit');
-    expect(last('apiForgotPassword').bodyFields['user_phone'], '9200055555');
-    expect(last('apiForgotPassword').bodyFields['password'], 'NewPass123');
-    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.text('TEST OTP: 223344'), findsOneWidget);
   });
 
   appTest('six OTP boxes fit on a narrow phone', (t) async {
@@ -259,6 +265,29 @@ void main() {
     expect(ended, ['Please log in again.']);
     expect(AuthSession.token, isNull);
     expect((await SharedPreferences.getInstance()).getString('userId'), isNull);
+  });
+
+  test('the test key goes to our server only, and only when it is set', () async {
+    addTearDown(() => TestOtp.key = '');
+    final client = AuthClient(fakeServer());
+    await client.post(Uri.parse('${baseUrl}login'));
+    expect(sent.last.headers.containsKey('X-Test-Otp-Key'), isFalse);
+    TestOtp.key = 'k1';
+    await client.post(Uri.parse('${baseUrl}login'));
+    expect(sent.last.headers['X-Test-Otp-Key'], 'k1');
+    expect(sent.last.headers.containsKey('Authorization'), isFalse);
+    await client.get(Uri.parse('https://maps.example.com/x'));
+    expect(sent.last.headers.containsKey('X-Test-Otp-Key'), isFalse);
+  });
+
+  test('a code in any other field is never kept', () {
+    addTearDown(() => TestOtp.key = '');
+    TestOtp.key = 'k1';
+    TestOtp.read({'status': true, 'message': 'OTP sent successfully.', 'data': 4321});
+    TestOtp.read({'status': true, 'message': 'Otp sent successfully', 'otp': 5678});
+    expect(TestOtp.code.value, isNull);
+    TestOtp.read({'status': true, 'message': 'OTP sent', 'resend_after': 60, 'otp': 5678});
+    expect(TestOtp.code.value, isNull);
   });
 
   test('a 403 does not end the login; logout tells the server', () async {

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../Api services/api_services/apiConstants.dart';
 import '../Api services/api_services/apiStrings.dart';
+import 'test_otp.dart';
 
 /// The login token of the customer. The server uses it to know whose account
 /// may be read or changed. It is kept in the secure storage of the phone.
@@ -80,6 +81,9 @@ class AuthClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (TestOtp.enabled && request.url.toString().startsWith(serverRoot)) {
+      request.headers['X-Test-Otp-Key'] = TestOtp.key;
+    }
     final token = AuthSession.token;
     if (token == null || !request.url.toString().startsWith(serverRoot)) {
       return _inner.send(request);
